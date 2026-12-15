@@ -115,7 +115,7 @@ tracks:{name:'Tracks',role:'Prepare the Apple Music playlists, play each ministr
 ['9:30–10:00 AM','Transfer tracks','Collect the church laptop from the media table drawers. AirDrop the tracks from your phone to the laptop.'],
 ['10:00–10:15 AM','Import music','Open Apple Music and drag the files into the Xperience playlist.'],
 ['10:15–10:20 AM','Arrange the playlist','Follow Anner’s order of service. Place every ministration and FLNY transition in sequence.'],
-['10:20 AM','Tracks cue','The Tracks poster calls this the service start. Be ready for Praise & Worship at 10:20. The main service schedule lists 10:30 AM. Follow the lead’s cue.']],pm:[
+['10:20 AM','Tracks cue','Be ready for Praise & Worship at 10:20. The main service schedule lists 10:30 AM. Follow the lead’s cue.']],pm:[
 ['1:35 PM','Arrival','Arrive at least 45 minutes before service.'],
 ['1:35–2:05 PM','Transfer tracks','Collect the church laptop from the media table drawers and AirDrop the tracks from your phone.'],
 ['2:05–2:20 PM','Import music','Drag the music files into the ready@20 playlist in Apple Music. Prepare the opening track before the 2:20 PM cue.'],
@@ -124,7 +124,7 @@ tracks:{name:'Tracks',role:'Prepare the Apple Music playlists, play each ministr
 lighting:{name:'Lighting & Production',role:'Run Lightkey scenes, coordinate lighting cues and prepare the stage for worship, prayer and preaching.',intro:'Light of the World · Genesis 1:3. Work with the service director and camera team to time each lighting change.',am:[
 ['9:20 AM','Arrival','Meet the production team.'],
 ['9:30–10:00 AM','Setup','Complete setup and downloads. Coordinate the sound check and video test.'],
-['10:00–10:18 AM','Prayer and final checks','Confirm the opening lighting scene. The poster overlaps this window with pre-service.'],
+['10:00–10:18 AM','Prayer and final checks','Confirm the opening lighting scene. Pre-service begins during this window at 10:15 AM.'],
 ['10:15 AM','Pre-service','Begin the pre-service look on cue.'],
 ['10:30 AM–12:45 PM','Service coverage','Follow the order of service and transition between worship, prayer and preaching scenes.'],
 ['12:45–1:40 PM','Partial shutdown','Prepare the lighting station for Ready@20.']],pm:[
@@ -162,7 +162,7 @@ audio:{name:'Audio Engineering',role:'Manage microphones, instruments, the room 
 const stationKeys=Object.keys(stations);
 for(const k of stationKeys){const s=stations[k];add(k,s.name+' · Sunday guide','sunday',JSON.stringify(s)+' Ready@20 Xperience');add(k+'-pm',s.name+' · Ready@20','sunday',JSON.stringify(s.pm))}
 function stationRows(rows){return rows.map(([time,name,body])=>'<div class="stationRow"><b>'+time+'</b><div><strong>'+name+'</strong><p>'+body+'</p></div></div>').join('')}
-function stationBody(k,pm,full=false){const s=stations[k];return '<p>'+s.intro+'</p>'+(full?'':link(k+(pm?'-pm':''),'Open full guide'))+' <a class="btn" href="./'+k+'-poster.html" target="_blank" rel="noopener">Original poster ↗</a>'+stationRows(pm?s.pm:s.am)+panel(s.outro)+(s.training?'<h2>Light of the World</h2>'+tag('Three-week new member program')+s.training.map(([a,b])=>detail(a,b)).join('')+line('track-4','Lighting practice lessons'):k==='audio'?line('track-3','Sound engineering practice lessons'):'')}
+function stationBody(k,pm,full=false){const s=stations[k];return '<p>'+s.intro+'</p>'+(full?'':link(k+(pm?'-pm':''),'Open full guide'))+stationRows(pm?s.pm:s.am)+panel(s.outro)+(s.training?'<h2>Light of the World</h2>'+tag('Three-week new member program')+s.training.map(([a,b])=>detail(a,b)).join('')+line('track-4','Lighting practice lessons'):k==='audio'?line('track-3','Sound engineering practice lessons'):'')}
 function stationPage(k,pm){const s=stations[k];return line('sunday','Sunday Operations')+title('Station guide · New York time',s.name)+'<div class="row">'+link(k,'The eXperience Service',pm?'btn':'btn primary')+link(k+'-pm','Ready@20',pm?'btn primary':'btn')+'</div><br>'+toolsFor(key)+stationBody(k,pm,true)}
 function stationList(pm=false){return '<h2>Station guides</h2>'+(!pm?['projection','camera'].map((k,i)=>'<details><summary>'+(i?'Camera & ATEM':'Projection')+'</summary>'+stationRows(flows[k])+'</details>').join(''):'')+stationKeys.map(k=>'<details><summary>'+stations[k].name+'</summary>'+stationBody(k,pm)+'</details>').join('')}
 function operations(){return title('New York · Sunday','Operations')+'<div class="row"><select id="service" aria-label="Service" onchange="serviceView(this.selectedIndex)"><option>The eXperience Service</option><option>Ready@20</option><option>Special programs</option></select>'+btn('Focus mode','focusMode(this)','primary')+link('help','Support ↗')+'</div><div id="timeline">'+regular()+'</div>'}
