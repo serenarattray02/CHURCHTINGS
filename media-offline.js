@@ -1,8 +1,20 @@
-const name='flny-media-v3',home=new URL('./',self.location).href;
-self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(c=>c.add(new Request(home,{cache:'reload'}))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(Promise.all([self.clients.claim(),caches.delete('flny-media-v1'),caches.delete('flny-media-v2')])));
-self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);
- if(r.mode!=='navigate'||r.method!=='GET'||u.origin!==location.origin||!['/','/index.html'].includes(u.pathname))return;
- e.respondWith((async()=>{const cache=await caches.open(name);try{const res=await fetch(r);if(res.ok&&!u.search&&!res.redirected){try{await cache.put(home,res.clone())}catch{}}return res}catch{return (await cache.match(home))||Response.error()}})())
-});
+// Keep one atomic public shell. A new worker waits for open tabs to close.
+const version='flny-media-v4'
+const files=['/','/workspace.js','/studio.css','/manifest.webmanifest','/camera.webp','/icon-192.png','/icon-512.png']
+self.addEventListener('install',event=>event.waitUntil(
+ caches.open(version).then(cache=>cache.addAll(files.map(path=>new Request(path,{cache:'reload',credentials:'omit'}))))
+))
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys())if(key.startsWith('flny-media-v')&&key!==version)await caches.delete(key)
+ await self.clients.claim()
+})()))
+self.addEventListener('fetch',event=>{
+ const req=event.request,url=new URL(req.url)
+ if(req.method!=='GET'||url.origin!==location.origin||url.search||req.headers.has('authorization'))return
+ const path=url.pathname==='/index.html'?'/':url.pathname
+ if(!files.includes(path))return
+ event.respondWith((async()=>{
+  const cached=await (await caches.open(version)).match(path)
+  return cached||fetch(req)
+ })())
+})
