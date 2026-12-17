@@ -1,6 +1,7 @@
 // Data is requested with the current member session. All writes are subject to RLS.
 const Workspace=(()=>{
 const pages={
+ schedule:['My Service Schedule','sunday'],
  inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
  assets:['Media Asset Library','resources'],directory:['Team Directory','team'],
  analytics:['Administrator Analytics','sunday'],suggestions:['Suggestions','team'],
@@ -307,7 +308,7 @@ async function command(p,ctx){
   empty(assign,jobs,'No assignments for this date.')
   for(const a of jobs){
    const line=node(assign,'div',null,'wsLine')
-   para(line,[a.department,person(people.find(m=>m.id===a.user_id)),a.response,a.attendance].join(' · '))
+   para(line,[a.event_name,a.department,person(people.find(m=>m.id===a.user_id)),a.response,a.attendance,a.checked_in_at?'Checked in':null].filter(Boolean).join(' · '))
    const bar=row(line)
    const save=async req=>{await check(req);Object.assign(a,(await check(db('roster').select('*').eq('id',a.id).single())));draw()}
    if(a.user_id===id)for(const answer of ['Confirmed','Unavailable'])mcAction(bar,answer,()=>save(mcClient.rpc('mc_respond_roster',{assignment_id:a.id,answer})))
@@ -343,8 +344,8 @@ async function dashboard(p,{id,manage,view}){
  const next=card(grid,'Next Sunday Service');para(next,nextService()+' · 9:15 AM arrival · 10:30 AM ET service')
  const personal=jobs.filter(a=>a.user_id===id)
  empty(next,personal,'No upcoming assignments.')
- for(const r of personal)para(next,[r.service_date,r.department,r.response].join(' · '))
- jump(next,'sunday','Sunday Operations')
+ for(const r of personal)para(next,[r.service_date,r.event_name,r.department,r.response].join(' · '))
+ jump(next,'schedule');jump(next,'sunday','Sunday Operations')
  const learn=card(grid,'Continue Learning')
  const ids=Object.keys(index).filter(k=>k.startsWith('lesson-')&&mcRouteAllowed(k)),done=ids.filter(k=>mcSharedDone.includes(k))
  const last=get('last',''),resume=ids.includes(last)&&!done.includes(last)?last:ids.find(k=>!done.includes(k))
@@ -425,7 +426,80 @@ async function analytics(p){
  }
  filters.oninput=run;run()
 }
-const handlers={directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+async function schedulePage(p,{id,view,manage}){
+ const [plans,roster,profiles]=await Promise.all([read('availability'),read('roster'),manage.length?read('profiles'):[]])
+ const upcoming=a=>a.service_date>=today()
+ const byDate=(a,b)=>a.service_date.localeCompare(b.service_date)
+ const own=a=>a.user_id===id&&view.includes(a.department)
+ const summary=a=>[a.service_date,a.event_name,a.department].join(' · ')
+ const localTime=value=>new Date(value).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET'
+ async function save(req){await check(req);if(p.isConnected)render(false)}
+ const mine=card(p,'My Service Roster')
+ para(mine,'Confirm your assignments here. Check in on the day you serve, using New York time. Your lead records official attendance.')
+ const jobs=roster.filter(own).sort(byDate)
+ const upcomingJobs=jobs.filter(upcoming)
+ empty(mine,upcomingJobs,'No upcoming assignments. Share your availability below.')
+ function assignment(box,a){
+  const line=node(box,'div',null,'wsLine')
+  node(line,'strong',summary(a))
+  para(line,[a.response,a.checked_in_at?'Checked in at '+localTime(a.checked_in_at):null,'Attendance · '+a.attendance].filter(Boolean).join(' · '))
+  if(!upcoming(a)||a.checked_in_at)return
+  const buttons=row(line)
+  for(const answer of ['Confirmed','Unavailable'])if(a.response!==answer)
+   mcAction(buttons,answer==='Confirmed'?'Confirm assignment':'Unavailable',()=>save(mcClient.rpc('mc_respond_roster',{assignment_id:a.id,answer})))
+  if(a.service_date===today()&&a.response==='Confirmed')mcAction(buttons,'Check in',()=>save(mcClient.rpc('mc_check_in',{assignment_id:a.id})))
+ }
+ upcomingJobs.forEach(a=>assignment(mine,a))
+ const past=jobs.filter(a=>!upcoming(a)).reverse()
+ if(past.length){const history=details(mine,'Attendance history');past.forEach(a=>assignment(history,a))}
+ const plan=card(p,'My Availability')
+ if(!view.length){jump(plan,'account','Request a department');return}
+ para(plan,'Choose a Sunday or enter an event name. Availability is shared with your leadership team. Assigned dates appear in your roster above.')
+ const fields=form(plan,'Save availability',[
+  ['kind','Schedule',['Sunday Service','Event']],['service_date','Date','date',true],
+  ['event_name','Event name'],deptField(view),['availability','Availability',['Available','Unavailable']]
+ ],async b=>{
+  if(b.kind==='Sunday Service'){
+   if(new Date(b.service_date+'T12:00Z').getUTCDay()!==0)throw Error('Choose a Sunday or switch to Event.')
+   b.event_name='Sunday Service'
+  }else if(!b.event_name||b.event_name.toLowerCase()==='sunday service')throw Error('Enter an event name.')
+  delete b.kind
+  const same=a=>own(a)&&a.service_date===b.service_date&&a.department===b.department&&a.event_name.toLowerCase()===b.event_name.toLowerCase()
+  if(jobs.some(same))throw Error('This is already assigned. Respond in My Service Roster above.')
+  const existing=plans.find(same)
+  if(existing)return write('availability',{availability:b.availability},existing.id)
+  return write('availability',b)
+ },{service_date:sunday()})
+ fields.service_date.min=today();fields.event_name.maxLength=100
+ fields.kind.onchange=()=>{
+  fields.event_name.parentElement.hidden=fields.kind.value!=='Event'
+  fields.event_name.required=fields.kind.value==='Event'
+ }
+ fields.kind.onchange()
+ const assigned=a=>roster.some(j=>j.user_id===a.user_id&&j.department===a.department&&j.service_date===a.service_date&&j.event_name===a.event_name)
+ const pending=plans.filter(a=>upcoming(a)&&!assigned(a)).sort(byDate)
+ for(const a of pending.filter(own)){
+  const line=node(plan,'div',null,'wsLine')
+  para(line,summary(a)+' · '+a.availability)
+  const buttons=row(line),other=a.availability==='Available'?'Unavailable':'Available'
+  mcAction(buttons,'Mark '+other.toLowerCase(),async()=>{await write('availability',{availability:other},a.id);render(false)})
+  mcAction(buttons,'Withdraw',async()=>{await remove('availability',a.id);render(false)})
+ }
+ if(manage.length){
+  const team=card(p,'Team Availability')
+  const entries=pending.filter(a=>manage.includes(a.department))
+  empty(team,entries,'No outstanding availability submissions.')
+  for(const a of entries){
+   const member=profiles.find(m=>m.id===a.user_id)
+   const line=node(team,'div',null,'wsLine')
+   node(line,'strong',person(member)+' · '+a.availability);para(line,summary(a))
+   if(a.availability==='Available'&&member&&active(member)&&departments(member).includes(a.department))
+    mcAction(line,'Assign to roster',()=>save(db('roster').insert({user_id:a.user_id,service_date:a.service_date,event_name:a.event_name,department:a.department})))
+  }
+  jump(team,'operationscenter','Manage roster & attendance')
+ }
+}
+const handlers={schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
 async function mount(k){
  const p=document.getElementById('wsContent')
  if(!p||!mcClient)return

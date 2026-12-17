@@ -45,6 +45,20 @@ with sync_playwright() as pw:
     with p.expect_download() as dl:p.get_by_text('Export CSV',exact=True).click()
     assert 'media-report' in dl.value.suggested_filename
   print(width,'checked')
+ for role in ['member','leader']:
+  p.evaluate("role=>{fixture(role);go('home')}",role)
+  assert p.locator('.weekly a').count()==3
+  assert 'Training' in p.locator('.weekly').text_content()
+  assert 'Department Spotlight' in p.locator('.weekly').text_content()
+  p.locator('.weekly a[href="#schedule"]').click()
+  p.locator('#wsContent form select').first.select_option('Event')
+  p.locator('#wsContent form input[type=text]').fill('QA gathering')
+  p.locator('#wsContent form button').click()
+  p.wait_for_timeout(100)
+  assert p.evaluate("records.availability[0].event_name==='QA gathering'")
+  p.locator('#wsContent form button').click()
+  p.wait_for_timeout(100)
+  assert p.evaluate("records.availability[1].event_name==='Sunday Service'")
  p.evaluate("fixture('member');go('suggestions')")
  p.locator('#wsContent textarea').fill('Test')
  p.locator('#wsContent form button').click()

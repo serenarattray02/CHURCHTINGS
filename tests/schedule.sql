@@ -1,0 +1,32 @@
+begin;
+do $$
+declare m uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); job bigint; future bigint; day_ny date:=(now() at time zone 'America/New_York')::date;
+begin
+ insert into auth.users(id,email) values(m,m||'@example.invalid'),(l,l||'@example.invalid');
+ update public.mc_profiles set department='Photography' where id in (l,m);
+ update public.mc_profiles set role='leader' where id=l;
+ insert into public.mc_leadership_scope(user_id,department) values(l,'Photography');
+ set local role authenticated;
+ perform set_config('request.jwt.claims',json_build_object('sub',m,'role','authenticated')::text,true);
+ insert into public.mc_availability(department,service_date,event_name,availability) values('Photography',day_ny,'QA event','Available');
+ begin insert into public.mc_availability(department,service_date,event_name,availability) values('Perfect Sound',day_ny,'QA','Available');raise exception 'department';exception when insufficient_privilege then null;end;
+ begin insert into public.mc_availability(user_id,department,service_date,event_name,availability) values(l,'Photography',day_ny,'QA','Available');raise exception 'other user';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',json_build_object('sub',l,'role','authenticated')::text,true);
+ if not exists(select from public.mc_availability where user_id=m) then raise exception 'scope';end if;
+ update public.mc_availability set availability='Unavailable' where user_id=m;
+ if found then raise exception 'leader changed availability';end if;
+ insert into public.mc_roster(user_id,department,service_date,event_name) values(m,'Photography',day_ny,'QA event') returning id into job;
+ insert into public.mc_roster(user_id,department,service_date,event_name) values(m,'Photography',day_ny,'QA second event');
+ insert into public.mc_roster(user_id,department,service_date,event_name) values(m,'Photography',day_ny+1,'QA future') returning id into future;
+ perform set_config('request.jwt.claims',json_build_object('sub',m,'role','authenticated')::text,true);
+ begin perform public.mc_check_in(job);raise exception 'unconfirmed';exception when others then if sqlerrm not like 'Check in on%' then raise;end if;end;
+ perform public.mc_respond_roster(job,'Confirmed');
+ perform public.mc_respond_roster(future,'Confirmed');
+ begin perform public.mc_check_in(future);raise exception 'early check in';exception when others then if sqlerrm not like 'Check in on%' then raise;end if;end;
+ perform public.mc_check_in(job);
+ if not exists(select from public.mc_roster where id=job and checked_in_at is not null and attendance='Not Recorded') then raise exception 'check in failed';end if;
+ update public.mc_roster set attendance='Present' where id=job;
+ if found then raise exception 'member recorded attendance';end if;
+ reset role;
+end $$;
+rollback;
