@@ -396,7 +396,7 @@ async function mcMemberAccess(el){
  const tools=mcNode('div',undefined,box);tools.className='row';
  const search=mcNode('input',undefined,tools);
  search.type='search';search.placeholder='Search name or email';search.setAttribute('aria-label','Search members');
- const filter=mcSelect(tools,['Members','Active','Inactive','Removed'],'Show');
+ const filter=mcSelect(tools,['Members','Pending','Active','Inactive','Removed'],'Show');
  const list=mcNode('div',undefined,box);
  let members=[];
  async function refresh(){
@@ -421,15 +421,19 @@ async function mcMemberAccess(el){
  function draw(){
    list.replaceChildren();
    for(const m of members){
-     const state=m.removed_at?'Removed':m.suspended?'Inactive':'Active';
+     const state=m.removed_at?'Removed':m.suspended?'Inactive':m.pending?'Pending':'Active';
      if(filter.value==='Members'?m.removed_at:filter.value!==state)continue;
      if(![m.email,m.display_name].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))continue;
      const row=mcNode('div',undefined,list);row.className='mc-op-row';
      const info=mcNode('div',undefined,row);
      mcNode('strong',m.display_name||m.email||'Unnamed member',info);
-     mcNode('p',[m.display_name&&m.email,({admin:'Administrator',leader:'Team Leader',member:'Member'})[m.role],state,m.pending&&'Registration pending'].filter(Boolean).join(' · '),info);
+     mcNode('p',[m.display_name&&m.email,({admin:'Administrator',leader:'Team Leader',member:'Member'})[m.role],state].filter(Boolean).join(' · '),info);
      if(m.role==='admin'||m.id===mcShared?.id)continue;
      const actions=mcNode('div',undefined,row);actions.className='row';
+     if(m.pending&&m.email&&!m.removed_at&&!m.suspended&&m.role==='member'){
+       for(const [label,mode] of [['Resend email','email'],['Create private link','link']])
+        mcAction(actions,label,async()=>{status.scrollIntoView({block:'center'});await invite(m.email,mode)});
+     }
      for(const action of m.removed_at?['Restore']:[m.suspended?'Activate':'Deactivate','Remove']){
        mcAction(actions,action,()=>change(m,action));
      }
@@ -437,23 +441,51 @@ async function mcMemberAccess(el){
    if(!list.childElementCount)list.textContent='No matching members.';
  }
  search.oninput=filter.onchange=draw;
- form.onsubmit=async e=>{
-   e.preventDefault();
+ const manual=mcNode('button','Create private link',form);
+ manual.type='button';
+ const output=mcNode('div',undefined,box);
+ let expiry;
+ function clearLink(){clearTimeout(expiry);output.replaceChildren()}
+ function showLink(link,address){
+   clearLink();
+   mcNode('p','Share only with '+address+'. Anyone with this one-time link can register as that person. It will disappear from this page in two minutes.',output);
+   const value=mcNode('input',undefined,output);
+   value.type='password';value.readOnly=true;value.value=link;value.autocomplete='off';
+   value.setAttribute('aria-label','Private registration link');
+   mcAction(output,'Copy link',async()=>{
+     try{await navigator.clipboard.writeText(value.value);status.textContent='Copied. Send the link privately to '+address+'.'}
+     catch{value.type='text';value.focus();value.select();status.textContent='Copy the selected link and share it privately.'}
+   });
+   mcAction(output,'Hide link',clearLink);
+   expiry=setTimeout(clearLink,120000);
+ }
+ async function invite(address,mode){
    if(send.disabled)return;
-   const address=email.value.trim();
-   if(members.some(m=>m.email?.toLowerCase()===address.toLowerCase())){
-     status.textContent='This account already exists. Check Members or Removed.';return;
+   const existing=members.find(m=>m.email?.toLowerCase()===address.toLowerCase());
+   if(existing&&(!existing.pending||existing.suspended||existing.removed_at||existing.role!=='member')){
+     status.textContent='This account is registered, inactive or removed. Check Member Access before continuing.';return;
    }
-   send.disabled=true;status.textContent='Sending invitation…';
+   if((existing||mode==='link')&&!confirm((mode==='link'?'Create a private registration link for ':'Resend the registration email to ')+address+'? '+(existing?'Previous invitation links may stop working. ':'')+(mode==='link'?'You must send this link privately. No email will be sent automatically.':'')))return;
+   clearLink();send.disabled=manual.disabled=true;email.disabled=true;
+   status.textContent=mode==='link'?'Creating a private link…':'Requesting invitation email…';
    try{
-     const {data,error}=await mcClient.functions.invoke('invite-member',{body:{email:address}});
+     const {data,error}=await mcClient.functions.invoke('invite-member',{body:{email:address,mode}});
      if(error){
        const response=await error.context?.json?.().catch(()=>null);
-       throw Error(response?.message||'Could not confirm the invitation. Check the member list.');
+       throw Error(response?.message||'Could not confirm the invitation. Refresh the member list.');
      }
-     status.textContent=data.message;form.reset();await refresh();
-   }catch(err){status.textContent=err.message}finally{send.disabled=false}
- };
+     if(!box.isConnected)return;
+     if(mode==='link'){
+       if(!data?.link)throw Error('No link returned. Please refresh and retry.');
+       status.textContent='Private link created. No email was sent.';
+       showLink(data.link,address);
+     }else status.textContent=data.message;
+     form.reset();await refresh();
+   }catch(err){status.textContent=err.message}finally{send.disabled=manual.disabled=false;email.disabled=false}
+ }
+ form.onsubmit=e=>{e.preventDefault();invite(email.value.trim(),'email')};
+ manual.onclick=()=>{if(email.reportValidity())invite(email.value.trim(),'link')};
+ email.oninput=clearLink;
  await refresh();
 }
 async function mcOpsInit(){let el=$('mcOps');if(!el)return;await mcLoadShared();if(!el.isConnected)return;el.replaceChildren();if(!mcShared){el.textContent='Sign in to access shared operations.';return}let admin=mcShared.role==='admin'&&!mcMemberPreview,leader=mcShared.role==='leader',manage=admin||leader;let scope=await mcClient.from('mc_leadership_scope').select('department').eq('user_id',mcShared.id);let depts=admin?mcDepartments:leader?(scope.data||[]).map(x=>x.department):[];let [ro,an,eq,inc,pr]=await Promise.all([mcClient.from('mc_roster').select('*').order('service_date'),mcClient.from('mc_announcements').select('*').order('created_at',{ascending:false}).limit(50),mcClient.from('mc_equipment').select('*').order('name'),mcClient.from('mc_incidents').select('*').order('created_at',{ascending:false}),manage?mcClient.from('mc_profiles').select('id,display_name,role,department,additional_departments').eq('suspended',false):Promise.resolve({data:[]})]);for(let x of [ro,an,eq,inc,pr])if(x.error){el.textContent=x.error.message;return}let people=pr.data||[];function section(name){let p=mcNode('section',undefined,el);p.className='panel';mcNode('h2',name,p);return p}async function save(promise){let r=await promise;if(r.error)throw r.error;mcOpsInit()}if(admin)await mcMemberAccess(el);if(manage)await mcReviewPanel(el);let roster=section('Service Roster & Attendance');if(!ro.data.length)mcNode('p','No Service Assignments Yet.',roster);for(let a of ro.data){if(mcMemberPreview&&a.user_id!==mcShared.id)continue;let p=mcNode('div',undefined,roster);p.className='mc-op-row';mcNode('strong',a.service_date+' · '+a.event_name+' · '+a.department,p);mcNode('p',(people.find(x=>x.id===a.user_id)?.display_name||'My Assignment')+' · '+a.response+' · '+a.attendance+(a.checked_in_at?' · Checked in '+new Date(a.checked_in_at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET':''),p);if(a.user_id===mcShared.id)for(let v of ['Confirmed','Unavailable'])mcAction(p,v,()=>save(mcClient.rpc('mc_respond_roster',{assignment_id:a.id,answer:v})));if(depts.includes(a.department)){let att=mcSelect(p,['Not Recorded','Present','Late','Absent'],'Attendance');att.value=a.attendance;mcAction(p,'Save Attendance',()=>save(mcClient.from('mc_roster').update({attendance:att.value}).eq('id',a.id)));mcAction(p,'Remove Assignment',()=>{if(confirm('Remove this assignment?'))return save(mcClient.from('mc_roster').delete().eq('id',a.id))})}}if(depts.length&&people.length){let p=mcNode('div',undefined,roster);p.className='mc-op-form';let person=mcSelect(p,people.map(x=>({value:x.id,label:x.display_name||'Unnamed Member'})),'Member'),date=mcInput(p,'Service Date','date'),dept=mcSelect(p,depts,'Department'),eventName=mcInput(p,'Service or event name');eventName.maxLength=100;eventName.value='Sunday Service';mcAction(p,'Assign Service',()=>{if(!date.reportValidity()||!eventName.reportValidity())return;return save(mcClient.from('mc_roster').insert({user_id:person.value,service_date:date.value,department:dept.value,event_name:eventName.value.trim()}))})}let announcements=section('Announcements & Updates');if(!an.data.length)mcNode('p','No Announcements Yet.',announcements);for(let a of an.data){mcNode('p',new Date(a.created_at).toLocaleDateString()+' · '+a.body,announcements);if(admin)mcAction(announcements,a.featured?'Unfeature':'Feature on Home',()=>save(mcClient.from('mc_announcements').update({featured:!a.featured}).eq('id',a.id)))}if(admin){let body=mcInput(announcements,'New Announcement');mcAction(announcements,'Publish Announcement',()=>{if(body.reportValidity())return save(mcClient.from('mc_announcements').insert({body:body.value}))})}let equipment=section('Equipment Center');mcNode('p',eq.data.filter(x=>mcAllowed(x.department)||depts.includes(x.department)).length+' equipment records',equipment);equipment.innerHTML+=link('inventory','Manage inventory & maintenance');let incidents=section('Shared Incident Log');for(let a of inc.data){if(mcMemberPreview&&a.user_id!==mcShared.id)continue;let p=mcNode('div',undefined,incidents);p.className='mc-op-row';mcNode('p',a.department+' · '+a.body+' · '+(a.resolved?'Resolved':'Open'),p);if(depts.includes(a.department)&&!a.resolved)mcAction(p,'Resolve Incident',()=>save(mcClient.from('mc_incidents').update({resolved:true}).eq('id',a.id)))}if(mcDepartments.some(d=>mcAllowed(d)||depts.includes(d))){let idp=mcSelect(incidents,mcDepartments.filter(d=>mcAllowed(d)||depts.includes(d)),'Department'),body=mcInput(incidents,'Report Equipment Issue');mcAction(incidents,'Submit Report',()=>{if(body.reportValidity())return save(mcClient.from('mc_incidents').insert({department:idp.value,body:body.value}))})}if(admin){let control=section('Administrative Control Center');let a=mcNode('a','Member Management & Audit Logs',control);a.href='#membertracker';let leaders=people.filter(x=>x.role==='leader');if(leaders.length){let l=mcSelect(control,leaders.map(x=>({value:x.id,label:x.display_name||'Unnamed Leader'})),'Team Leader'),dp=mcSelect(control,mcDepartments,'Leadership Department');mcAction(control,'Grant Department Scope',()=>save(mcClient.from('mc_leadership_scope').upsert({user_id:l.value,department:dp.value})));mcAction(control,'Remove Department Scope',()=>save(mcClient.from('mc_leadership_scope').delete().eq('user_id',l.value).eq('department',dp.value)));let sc=await mcClient.from('mc_leadership_scope').select('*');for(let x of sc.data||[])mcNode('p',(people.find(p=>p.id===x.user_id)?.display_name||'Leader')+' · '+x.department,control)}else mcNode('p','No Team Leaders Assigned Yet.',control)}}
