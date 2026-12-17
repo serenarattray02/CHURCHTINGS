@@ -1,0 +1,441 @@
+// Data is requested with the current member session. All writes are subject to RLS.
+const Workspace=(()=>{
+const pages={
+ inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
+ assets:['Media Asset Library','resources'],directory:['Team Directory','team'],
+ analytics:['Administrator Analytics','sunday'],suggestions:['Suggestions','team'],
+ spotlight:['Manage Spotlight','team'],signals:['Signal Flow','resources'],articles:['Knowledge Base','help']
+}
+const admin=()=>mcShared?.role==='admin'&&!mcMemberPreview
+const manager=()=>admin()||mcShared?.role==='leader'
+const allowed=k=>!!mcShared&&(!['analytics','spotlight'].includes(k)||admin())
+const names={admin:'Administrator',leader:'Team Leader',member:'Member'}
+const node=(p,t,s,c)=>{const x=document.createElement(t);if(s!=null)x.textContent=s;if(c)x.className=c;p.append(x);return x}
+const para=(p,s)=>node(p,'p',s)
+const row=p=>node(p,'div',null,'row')
+function card(p,h){const x=node(p,'section',null,'panel unit');node(x,'h3',h);return x}
+function jump(p,k,label){const a=node(p,'a',label||pages[k]?.[0]||index[k]?.name,'btn');a.href='#'+k;return a}
+function menu(keys){return '<nav class="wsLinks" aria-label="Workspace">'+keys.filter(allowed).map(k=>link(k,pages[k][0])).join('')+'</nav>'}
+function field(p,label,type='text',value='',required=false){
+ const l=node(p,'label',label,'wsField')
+ const f=node(l,Array.isArray(type)?'select':type==='textarea'?'textarea':'input')
+ if(Array.isArray(type))for(const opt of type)f.add(new Option(...(Array.isArray(opt)?opt:[opt,opt])))
+ else if(type!=='textarea')f.type=type
+ f.required=required
+ if(value!==''&&value!=null)f.value=value
+ return f
+}
+function details(p,label,open=false){const d=node(p,'details');node(d,'summary',label);d.open=open;return d}
+function form(p,label,spec,save,values={}){
+ const f=node(p,'form',null,'wsFields'),inputs={}
+ for(const [key,name,type,required] of spec)inputs[key]=field(f,name,type,values[key],required)
+ const button=node(f,'button',label,'primary'),state=node(f,'span');state.role='status'
+ f.onsubmit=async e=>{
+  e.preventDefault();button.disabled=true
+  try{
+   const body={}
+   for(const [k,v] of Object.entries(inputs)){
+    const value=v.type==='file'?v.files[0]:v.type==='checkbox'?v.checked:v.value.trim()
+    if(v.required&&!value)throw Error('Complete the required fields.')
+    body[k]=value||null
+   }
+   await save(body);if(f.isConnected)render(false)
+  }catch(e){state.textContent=e.message}finally{button.disabled=false}
+ }
+ return inputs
+}
+async function check(req){const {data,error}=await req;if(error)throw error;return data}
+const db=t=>mcClient.from('mc_'+t)
+async function read(t,columns='*'){
+ const rows=[]
+ for(let offset=0;;offset+=500){
+  let q=db(t).select(columns)
+  if(t==='readiness')q=q.order('service_date').order('service_type').order('department')
+  else q=q.order(t==='department_content'?'content_key':'id')
+  const part=await check(q.range(offset,offset+499))
+  rows.push(...part);if(part.length<500)return rows
+ }
+}
+async function write(t,body,id){return check((id?db(t).update(body).eq('id',id):db(t).insert(body)).select('id').single())}
+async function remove(t,id){await check(db(t).delete().eq('id',id).select('id').single())}
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date())
+function sunday(){const d=new Date(today()+'T00:00Z');d.setUTCDate(d.getUTCDate()+(7-d.getUTCDay())%7);return d.toISOString().slice(0,10)}
+const departments=m=>[m.department,...(m.additional_departments||[])].filter(Boolean)
+const active=m=>!m.removed_at&&!m.suspended
+const person=m=>m?.display_name||'Team member'
+const uniq=a=>[...new Set(a)]
+const newest=(rows,key='created_at')=>rows.sort((a,b)=>String(b[key]).localeCompare(String(a[key])))
+const empty=(p,rows,msg='No records yet.')=>{if(!rows.length)para(p,msg)}
+function browse(p,items,filters,draw){
+ const bar=row(p),search=field(bar,'Search','search')
+ const controls=filters.map(([name,key,options])=>[key,field(bar,name,[['All',''],...options])])
+ const list=node(p,'div')
+ function run(){
+  list.replaceChildren()
+  const a=items.filter(r=>controls.every(([k,f])=>!f.value||[].concat(r[k]).includes(f.value))&&Object.values(r).join(' ').toLowerCase().includes(search.value.toLowerCase()))
+  empty(list,a,'No matching records.');for(const r of a)draw(list,r)
+ }
+ bar.oninput=run;run()
+}
+const statuses=['Operational','Needs Inspection','Under Maintenance','Out of Service']
+const serviceTypes=['The eXperience Service','Ready@20','Special programs']
+const categories=['FreeShow','Projection and Displays','ATEM and Livestream','Camera Operations','PTZ Controllers','Audio and Sound','Lighting','Networking','Equipment Maintenance']
+const assetTypes=['Service Graphics','Announcement Slides','Lower Thirds','Scripture Graphics','Event Graphics','Social Media Templates','Photography','Video Resources','Branding Guidelines','Presentation Templates','Production Documents']
+async function context(){
+ const id=mcShared.id
+ const manage=admin()?mcDepartments:manager()?(await check(db('leadership_scope').select('department').eq('user_id',id))).map(x=>x.department):[]
+ return {id,manage,view:uniq([...mcDepartments.filter(mcAllowed),...manage])}
+}
+const deptFilter=view=>['Department','department',view]
+const deptField=ds=>['department','Department',ds,true]
+const text=(k,l,req=false)=>[k,l,'textarea',req]
+function facts(p,r,spec){for(const [key,label] of spec)if(r[key]){const line=para(p,'');node(line,'strong',label+' · ');line.append(String(r[key]))}}
+async function inventory(p,{manage,view}){
+ const items=await read('equipment'),history=manage.length?await read('maintenance'):[]
+ const spec=[['name','Equipment name','text',true],deptField(manage),['category','Category'],['manufacturer','Manufacturer'],['model','Model'],['serial_number','Serial number'],['location','Location'],['condition','Condition'],['status','Operational status',statuses],['last_inspection','Last inspection','date'],['next_maintenance','Next maintenance','date'],text('notes','Technical notes')]
+ if(manage.length)form(details(p,'Register equipment'),'Register',spec,b=>write('equipment',{...b,notes:b.notes||''}))
+ browse(p,items,[deptFilter(view),['Status','status',statuses]],(list,r)=>{
+  const box=details(list,[r.name,r.department,r.status].join(' · '))
+  facts(box,r,spec.slice(2))
+  if(manage.includes(r.department)){
+   form(details(box,'Edit equipment'),'Save equipment',spec,b=>write('equipment',{...b,notes:b.notes||'',updated_at:new Date().toISOString()},r.id),r)
+   const h=details(box,'Maintenance history')
+   for(const a of newest(history.filter(x=>x.equipment_id===r.id),'work_date'))para(h,a.work_date+' · '+a.work)
+   form(h,'Record maintenance',[['work_date','Date','date',true],text('work','Work performed',true)],b=>write('maintenance',{...b,equipment_id:r.id}),{work_date:today()})
+  }
+  form(details(box,'Report issue'),'Submit issue',[text('body','What happened?',true)],b=>write('incidents',{department:r.department,body:r.name+' · '+b.body}))
+ })
+}
+async function debrief(p,{manage,view}){
+ const entries=newest(await read('debriefs'),'service_date')
+ const people=manage.length?(await read('profiles')).filter(active):[]
+ const spec=[['service_date','Service date','date',true],['service_type','Service',serviceTypes],deptField(view),text('wins','What went well'),text('challenges','Challenges experienced'),text('issues','Technical issues'),text('solutions','Solutions implemented'),text('lessons','Lessons learned'),text('improvements','Recommended improvements'),text('actions','Follow-up actions')]
+ const save=(b,id)=>{if(!spec.slice(3).some(([k])=>b[k]))throw Error('Add feedback before submitting.');return write('debriefs',b,id)}
+ if(view.length)form(details(p,'Submit service feedback'),'Submit feedback',spec,b=>save(b),{service_date:today()})
+ const d=field(p,'Filter by service date','date'),history=node(p,'div')
+ function draw(){
+  history.replaceChildren()
+  browse(history,entries.filter(x=>!d.value||x.service_date===d.value),[deptFilter(view)],(list,r)=>{
+   const box=details(list,[r.service_date,r.department,r.service_type,r.status].join(' · '))
+   facts(box,r,spec.slice(3))
+   if(r.assigned_to)para(box,'Assigned to '+(r.assigned_to===mcShared.id?'you':person(people.find(m=>m.id===r.assigned_to))))
+   if(manage.includes(r.department)){
+    const options=[['Unassigned',''],...people.filter(m=>departments(m).includes(r.department)).map(m=>[person(m),m.id])]
+    form(details(box,'Review and assign'),'Save review',[...spec.filter(([k])=>k!=='department'),['assigned_to','Assigned person',options],['status','Completion',['Open','In Progress','Completed']]],b=>save(b,r.id),r)
+   }
+  })
+ }
+ d.onchange=draw;draw()
+}
+async function suggestions(p,{id}){
+ const options=['Website Improvements','Training Improvements','Equipment','Sunday Operations','Department Processes','General Feedback']
+ const states=['Submitted','Under Review','Approved','In Progress','Completed','Declined']
+ form(p,'Submit suggestion',[['category','Category',options],text('body','Suggestion',true)],b=>write('suggestions',b))
+ const items=newest((await read('suggestions')).filter(r=>admin()||r.author===id))
+ browse(p,items,[['Status','status',states]],(list,r)=>{
+  const c=card(list,r.category+' · '+r.status);para(c,r.created_at.slice(0,10));para(c,r.body)
+  if(admin())form(c,'Save status',[['status','Status',states]],b=>write('suggestions',b,r.id),r)
+ })
+}
+async function articles(p,{manage,view}){
+ jump(p,'help','Existing troubleshooting guides')
+ if(mcAllowed('Project Projection'))jump(p,'freeshow')
+ const spec=[deptField(manage),['category','Category',categories],['title','Title','text',true],text('symptoms','Symptoms'),text('diagnosis','Diagnostic steps'),text('solution','Recommended solution',true),text('fallback','Emergency fallback'),['equipment','Related equipment'],text('escalation','Escalation guidance')]
+ if(manage.length)form(details(p,'Add article'),'Publish article',spec,b=>write('articles',b))
+ const items=await read('articles')
+ fixes.forEach(([title,solution],i)=>{
+  if(!mcRouteAllowed('fix-'+i))return
+  const cat=categoriesMap(i,title)
+  items.push({title,solution,fallback:backups[i],symptoms:aliases[i],category:cat,department:cat===categories[5]?'Perfect Sound':categories.indexOf(cat)<2?'Project Projection':'ATEM/Camera',route:'fix-'+i,escalation:'Confirm changes with the department lead before changing live connections.'})
+ })
+ browse(p,items,[deptFilter(view),['Category','category',categories]],(list,r)=>{
+  const c=details(list,r.title+' · '+r.category);facts(c,r,spec.slice(3))
+  if(r.route)jump(c,r.route,'Open guide')
+  else{
+   para(c,'Updated '+r.updated_at.slice(0,10))
+   if(manage.includes(r.department))form(details(c,'Edit article'),'Save article',spec,b=>write('articles',b,r.id),r)
+  }
+ })
+}
+function categoriesMap(i,title){
+ if(/PTZ/i.test(title))return categories[4]
+ return categories[[1,2,3,2,5,0,0,0,3,3,2,2,1][i]]
+}
+async function signals(p){
+ para(p,'Documented signal paths. Confirm physical ports, input numbers, network settings and display assignments with your lead.')
+ const data=await read('signals');empty(p,data,'No diagrams for your departments.')
+ for(const r of data){
+  const box=card(p,r.title),flow=row(box),info=node(box,'div')
+  r.nodes.forEach((n,i)=>{
+   if(i)node(flow,'span','→')
+   const b=mcAction(flow,n.name,()=>{
+    for(const x of flow.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b))
+    info.replaceChildren();facts(info,n,[['purpose','Purpose'],['connection','Connection'],['setup','Setup'],['problem','Common problem'],['diagnosis','Troubleshooting'],['fallback','Fallback']])
+   })
+   if(!i)b.click()
+  })
+ }
+}
+let urls=[],channel,interval,epoch=0
+function cleanup(){
+ epoch++;clearInterval(interval)
+ if(channel){mcClient.removeChannel(channel);channel=null}
+ urls.forEach(url=>URL.revokeObjectURL(url));urls=[]
+}
+function localURL(blob){const url=URL.createObjectURL(blob);urls.push(url);return url}
+async function preview(p,bucket,path,alt,video=false){
+ const generation=epoch
+ const {data,error}=await mcClient.storage.from(bucket).download(path)
+ if(error||!p.isConnected||generation!==epoch)return
+ const image=node(p,video?'video':'img');image.alt=alt;image.controls=true;image.src=localURL(data)
+}
+async function directory(p,{id,manage}){
+ const members=(await read('profiles','id,display_name,role,department,additional_departments,removed_at,suspended')).filter(m=>!m.removed_at&&(admin()||m.id===id||active(m)&&departments(m).some(d=>manage.includes(d)))).map(m=>({...m,departments:departments(m)}))
+ if(!manager())para(p,'Your profile is visible here. Other profiles are restricted to authorized leadership.')
+ browse(p,members,[['Department','departments',mcDepartments],['Role','role',Object.entries(names).map(([k,v])=>[v,k])]],(list,m)=>{
+  const c=card(list,person(m));c.classList.add('wsPerson')
+  preview(c,'mc-avatars',m.id+'/avatar',person(m))
+  para(c,[names[m.role],m.department||'Unassigned',...(m.additional_departments||[])].join(' · '))
+ })
+}
+const mime={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}
+async function upload(file,bucket,folder=''){
+ const ext=mime[file.type],portrait=bucket==='mc-spotlight'
+ const limit=portrait?5:50
+ if(!ext||portrait&&!file.type.startsWith('image/')||!file.size||file.size>limit*1024*1024)throw Error('Choose an allowed file up to '+limit+' MB.')
+ const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer())
+ const signature={png:[137,80,78,71],jpg:[255,216,255],webp:[87,69,66,80],pdf:[37,80,68,70],mp4:[102,116,121,112],pptx:[80,75,3,4]}[ext]
+ if(!signature.every((v,i)=>bytes[i+({webp:8,mp4:4}[ext]||0)]===v))throw Error('The file contents do not match the selected type.')
+ const path=folder+crypto.randomUUID()+'.'+ext
+ await check(mcClient.storage.from(bucket).upload(path,file,{cacheControl:'0',upsert:false}))
+ return path
+}
+async function withFile(table,bucket,b,folder){
+ const file=b.file;delete b.file
+ const path=file?await upload(file,bucket,folder):null
+ try{await write(table,{...b,[table==='assets'?'path':'photo']:path})}
+ catch(e){if(path)await mcClient.storage.from(bucket).remove([path]);throw e}
+}
+function erase(p,table,bucket,r){
+ mcAction(p,'Remove',async()=>{
+  if(!confirm('Remove this entry and its file?'))return
+  await remove(table,r.id)
+  const path=r.path||r.photo
+  if(path)await check(mcClient.storage.from(bucket).remove([path]))
+  render(false)
+ })
+}
+async function assets(p,{manage,view}){
+ if(manage.length){
+  const f=form(details(p,'Upload asset'),'Upload',[deptField(manage),['name','Asset name','text',true],['category','Category',assetTypes],['version','Version'],text('description','Description'),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
+  f.file.accept=Object.keys(mime).join(',')
+ }
+ browse(p,newest(await read('assets')),[deptFilter(view),['Category','category',assetTypes]],(list,r)=>{
+  const c=card(list,r.name);para(c,[r.department,r.category,r.version,r.created_at.slice(0,10)].filter(Boolean).join(' · '));if(r.description)para(c,r.description)
+  const ext=r.path.split('.').pop(),bar=row(c)
+  if(['png','jpg','webp','mp4'].includes(ext))mcAction(bar,'Preview',()=>{if(!c.querySelector('img,video'))return preview(c,'mc-assets',r.path,r.name,ext==='mp4')})
+  mcAction(bar,'Download',async()=>{
+   const file=await check(mcClient.storage.from('mc-assets').download(r.path))
+   if(!c.isConnected)return
+   const a=document.createElement('a');a.download=r.name+'.'+ext;a.href=localURL(file);a.click()
+  })
+  if(manage.includes(r.department))erase(bar,'assets','mc-assets',r)
+ })
+}
+async function spotlight(p){
+ const f=form(p,'Publish recognition',[['name','Member name','text',true],deptField(mcDepartments),['achievement','Contribution','text',true],['recognition_date','Recognition date','date',true],text('description','Short description'),['file','Approved photo up to 5 MB','file'],['consent','I have permission to publish this name, contribution and any photo on the public homepage.','checkbox',true]],b=>withFile('spotlights','mc-spotlight',b,''),{recognition_date:today()})
+ f.file.accept='image/jpeg,image/png,image/webp'
+ for(const r of await read('spotlights'))erase(card(p,r.name+' · '+r.achievement),'spotlights','mc-spotlight',r)
+}
+async function home(p){
+ const spot=card(p,'Media Team Spotlight')
+ const news=card(p,'Featured Announcements')
+ if(!mcClient){para(spot,'Connect to view team recognition.');return}
+ const records=await check(db('spotlights').select('name,department,achievement,recognition_date,description,photo').eq('consent',true).order('recognition_date',{ascending:false}).limit(3))
+ empty(spot,records,'No recognitions published yet.')
+ for(const r of records){
+  if(r.photo)preview(spot,'mc-spotlight',r.photo,r.name)
+  node(spot,'h4',r.name+' · '+r.department);para(spot,r.achievement+' · '+r.recognition_date);if(r.description)para(spot,r.description)
+ }
+ if(!mcShared){jump(news,'account','Sign in for team announcements');return}
+ const newsItems=await check(db('announcements').select('body').eq('featured',true).order('created_at',{ascending:false}).limit(3))
+ empty(news,newsItems,'No featured announcements.');newsItems.forEach(a=>para(news,a.body))
+}
+const readiness=['Not Started','Preparing','Ready','Technical Issue','Service In Progress','Completed']
+async function command(p,ctx){
+ const {view,manage,id}=ctx
+ const [roster,gear,incidents,people]=await Promise.all(['roster','equipment','incidents','profiles'].map(t=>read(t)))
+ const bar=row(p),day=field(bar,'Service date · New York','date',sunday())
+ const board=node(p,'div',null,'wsGrid'),assign=card(board,'Assignments & Attendance'),ready=card(board,'Department Readiness')
+ const issues=card(board,'Technical Issues'),equipment=card(board,'Equipment Readiness')
+ const byDept=x=>view.includes(x.department)
+ const open=incidents.filter(a=>byDept(a)&&!a.resolved&&(!mcMemberPreview||a.user_id===id))
+ empty(issues,open,'No open reports visible.');open.forEach(a=>para(issues,a.department+' · '+a.body))
+ const items=gear.filter(byDept);empty(equipment,items);items.forEach(a=>para(equipment,a.name+' · '+a.status))
+ jump(equipment,'inventory','Inventory & issue reporting')
+ jump(issues,'articles','Emergency fallbacks');jump(issues,'help','Troubleshooting')
+ const service=$('service')
+ let sequence=0
+ async function refresh(){
+  if(!day.value||!p.isConnected)return
+  const token=++sequence
+  const data=await check(db('readiness').select('*').eq('service_date',day.value).eq('service_type',service.value))
+  if(token!==sequence||!p.isConnected)return
+  ready.replaceChildren();node(ready,'h3','Department Readiness')
+  const ds=mcDepartments.slice(0,4).filter(d=>view.includes(d))
+  empty(ready,ds,'No production department assigned.')
+  for(const department of ds){
+   const r=data.find(a=>a.department===department),line=node(ready,'div',null,'wsLine')
+   node(line,'strong',department)
+   if(manage.includes(department)){
+    const select=field(line,'Status',readiness,r?.status)
+    select.onchange=async()=>{
+     select.disabled=true
+     try{await check(db('readiness').upsert({department,service_type:service.value,service_date:day.value,status:select.value},{onConflict:'service_date,service_type,department'}))}
+     catch(e){alert(e.message)}finally{safeRefresh()}
+    }
+   }else para(line,r?.status||readiness[0])
+   if(r)node(line,'small',(r.updater||'Team lead')+' · '+new Date(r.updated_at).toLocaleString())
+  }
+ }
+ const safeRefresh=()=>refresh().catch(e=>{ready.textContent=e.message})
+ function draw(){
+  assign.replaceChildren();node(assign,'h3','Assignments & Attendance')
+  const jobs=roster.filter(a=>a.service_date===day.value&&(a.user_id===id||manage.includes(a.department)))
+  empty(assign,jobs,'No assignments for this date.')
+  for(const a of jobs){
+   const line=node(assign,'div',null,'wsLine')
+   para(line,[a.department,person(people.find(m=>m.id===a.user_id)),a.response,a.attendance].join(' · '))
+   const bar=row(line)
+   const save=async req=>{await check(req);Object.assign(a,(await check(db('roster').select('*').eq('id',a.id).single())));draw()}
+   if(a.user_id===id)for(const answer of ['Confirmed','Unavailable'])mcAction(bar,answer,()=>save(mcClient.rpc('mc_respond_roster',{assignment_id:a.id,answer})))
+   if(manage.includes(a.department)){
+    const att=field(bar,'Attendance',['Not Recorded','Present','Late','Absent'],a.attendance)
+    mcAction(bar,'Save',()=>save(db('roster').update({attendance:att.value}).eq('id',a.id)))
+   }
+  }
+  jump(assign,'operationscenter','Manage roster');safeRefresh()
+ }
+ day.onchange=draw;service.addEventListener('change',safeRefresh);draw()
+ channel=mcClient.channel('service-'+epoch).on('postgres_changes',{event:'*',schema:'public',table:'mc_readiness'},safeRefresh).subscribe()
+ interval=setInterval(()=>{if(!document.hidden&&!ready.contains(document.activeElement))safeRefresh()},60000)
+}
+function trainingProgress(person,lessons,libraries,department){
+ const assigned=department?[department]:person.role==='admin'?mcDepartments:departments(person)
+ const ids=new Set()
+ for(const r of libraries)if(assigned.includes(r.department))
+  for(const [i,t] of Object.entries(r.payload.courses||{}))t.units.forEach((_,j)=>ids.add('lesson-'+i+'-'+j))
+ const done=lessons.filter(x=>x.user_id===person.id&&ids.has(x.lesson_id)).length
+ return [done,ids.size]
+}
+const percent=(n,total)=>total?Math.round(n*100/total)+'%':'No data'
+function metrics(p,data){
+ const g=node(p,'div',null,'wsStats')
+ for(const [label,value] of Object.entries(data)){const x=node(g,'div');node(x,'small',label);node(x,'strong',value)}
+}
+function attendance(rows){const known=rows.filter(r=>['Present','Late','Absent'].includes(r.attendance));return percent(known.filter(x=>x.attendance!=='Absent').length,known.length)}
+async function dashboard(p,{id,manage,view}){
+ const [roster,news,gear,incidents,tasks]=await Promise.all(['roster','announcements','equipment','incidents','debriefs'].map(t=>read(t)))
+ const jobs=roster.filter(a=>a.service_date>=today()).sort((a,b)=>a.service_date.localeCompare(b.service_date))
+ const grid=node(p,'div',null,'wsGrid')
+ const next=card(grid,'Next Sunday Service');para(next,sunday()+' · 9:15 AM arrival · 10:30 AM ET service')
+ const personal=jobs.filter(a=>a.user_id===id)
+ empty(next,personal,'No upcoming assignments.')
+ for(const r of personal)para(next,[r.service_date,r.department,r.response].join(' · '))
+ jump(next,'sunday','Sunday Operations')
+ const learn=card(grid,'Continue Learning')
+ const ids=Object.keys(index).filter(k=>k.startsWith('lesson-')&&mcRouteAllowed(k)),done=ids.filter(k=>mcSharedDone.includes(k))
+ const last=get('last',''),resume=ids.includes(last)&&!done.includes(last)?last:ids.find(k=>!done.includes(k))
+ if(mcSyncError)para(learn,mcSyncError)
+ else if(ids.length){para(learn,percent(done.length,ids.length)+' · '+done.length+' of '+ids.length+' approved lessons');const progress=node(learn,'progress');progress.max=ids.length;progress.value=done.length;progress.setAttribute('aria-label','Lesson completion')}
+ else para(learn,'No approved lessons yet.')
+ jump(learn,resume||'academy')
+ const todo=card(grid,'My Responsibilities'),assigned=tasks.filter(x=>x.assigned_to===id&&x.status!=='Completed')
+ empty(todo,assigned,'No open follow-up actions.')
+ assigned.forEach(t=>para(todo,t.department+' · '+(t.actions||t.status)))
+ jump(todo,'debrief')
+ const updates=card(grid,'Recent Announcements');empty(updates,news)
+ newest(news).slice(0,4).forEach(x=>para(updates,x.body))
+ const inv=card(grid,'Equipment Readiness'),items=gear.filter(x=>view.includes(x.department));empty(inv,items)
+ items.forEach(x=>para(inv,[x.department,x.name,x.status].join(' · ')));jump(inv,'inventory')
+ if(!manager())return
+ const [people,requests,ready]=await Promise.all(['profiles','department_requests','readiness'].map(t=>read(t)))
+ const scoped=r=>manage.includes(r.department),members=people.filter(m=>!m.removed_at&&(admin()||departments(m).some(d=>manage.includes(d))))
+ const h=card(p,admin()?'Administrator Overview':'Leadership Overview')
+ const stats={'Members':members.length,'Pending requests':requests.filter(r=>scoped(r)&&r.status==='Pending').length,'Upcoming assignments':jobs.filter(scoped).length,'Attendance':attendance(roster.filter(scoped)),'Equipment needing attention':gear.filter(r=>scoped(r)&&r.status!=='Operational').length,'Open incidents':incidents.filter(r=>scoped(r)&&!r.resolved).length}
+ if(admin()){
+  const learners=new Set((await read('training')).map(x=>x.user_id))
+  Object.assign(stats,{'Active':members.filter(active).length,'Suspended':members.filter(m=>m.suspended).length,'Training participants':members.filter(m=>learners.has(m.id)).length})
+ }
+ metrics(h,stats)
+ for(const d of manage){
+  const r=ready.find(x=>x.department===d&&x.service_date===sunday()&&x.service_type===serviceTypes[0])
+  para(h,d+' · '+members.filter(m=>departments(m).includes(d)).length+' members'+(mcDepartments.slice(0,4).includes(d)?' · '+(r?.status||'Not Started'):''))
+ }
+ jobs.filter(scoped).slice(0,8).forEach(x=>para(h,x.service_date+' · '+person(members.find(m=>m.id===x.user_id))+' · '+x.department+' · '+x.response))
+ incidents.filter(x=>scoped(x)&&!x.resolved).forEach(x=>para(h,x.department+' · '+x.body))
+ jump(h,'operationscenter','Manage operations')
+}
+function csv(rows){
+ const safe=v=>{let s=String(v);if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
+ const a=document.createElement('a')
+ a.href=localURL(new Blob([rows.map(r=>r.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
+ a.download='media-report-'+today()+'.csv';a.click()
+}
+async function analytics(p){
+ if(!admin())return
+ const [profiles,roster,gear,incidents,requests,ready,training,library]=await Promise.all(['profiles','roster','equipment','incidents','department_requests','readiness','training','department_content'].map(t=>read(t,t==='department_content'?'content_key,department,payload':'*').catch(e=>{throw e})))
+ const filters=row(p),from=field(filters,'From','date'),to=field(filters,'Through','date'),dept=field(filters,'Department',[['All',''],...mcDepartments])
+ const chart=field(filters,'Trend',['Attendance','Confirmation','Incidents','Readiness','Training'])
+ const body=node(p,'div')
+ function run(){
+  body.replaceChildren()
+  if(from.value&&to.value&&from.value>to.value){para(body,'Choose an end date after the start.');return}
+  const d=dept.value,scope=r=>!d||r.department===d
+  const dateOf=x=>x.service_date||new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(x.created_at||x.completed_at))
+  const range=x=>(!from.value||dateOf(x)>=from.value)&&(!to.value||dateOf(x)<=to.value)
+  const members=profiles.filter(m=>!m.removed_at&&(!d||departments(m).includes(d)))
+  const jobs=roster.filter(x=>scope(x)&&range(x)),items=gear.filter(scope),reports=incidents.filter(x=>scope(x)&&range(x)),req=requests.filter(x=>scope(x)&&range(x)),checks=ready.filter(x=>scope(x)&&range(x))
+  const lessons=training.filter(x=>members.some(m=>m.id===x.user_id)&&(!d||library.some(r=>r.department===d&&r.payload.courses?.[x.lesson_id.split('-')[1]])))
+  const sums=members.map(m=>trainingProgress(m,lessons,library,d)).reduce(([a,b],[x,y])=>[a+x,b+y],[0,0])
+  const confirmed=a=>percent(a.filter(x=>x.response==='Confirmed').length,a.length)
+  const readinessRate=a=>percent(a.filter(x=>['Ready','Service In Progress','Completed'].includes(x.status)).length,a.length)
+  const data={'Registered members':members.length,'Active members':members.filter(active).length,'Attendance':attendance(jobs),'Confirmed assignments':confirmed(jobs),'Training completion':percent(...sums),'Operational equipment':percent(items.filter(r=>r.status==='Operational').length,items.length),'Technical incidents':reports.length,'Requests':req.length,'Pending':req.filter(x=>x.status==='Pending').length,'Approved':req.filter(x=>x.status==='Approved').length,'Declined':req.filter(x=>x.status==='Declined').length,'Ready or served':readinessRate(checks)}
+  metrics(body,data)
+  para(body,'Membership, equipment and training completion are current snapshots. Date filters apply to service records, requests, incidents and lesson activity. Attendance includes late arrivals and excludes unrecorded entries.')
+  const rows=[['Department',d||'All'],['From',from.value],['Through',to.value],...Object.entries(data)]
+  const dist=card(body,'Department Distribution & Engagement')
+  for(const name of d?[d]:mcDepartments){
+   const n=members.filter(x=>departments(x).includes(name)).length,events=jobs.filter(x=>x.department===name)
+   const line=row(dist);node(line,'strong',name);const meter=node(line,'meter');meter.max=members.length||1;meter.value=n;meter.setAttribute('aria-label',name+' members')
+   para(line,n+' members · '+events.length+' assignments · '+confirmed(events)+' confirmed')
+   rows.push([name,n,'Assignments',events.length,'Confirmed',confirmed(events)])
+  }
+  const [list,calc]=({Attendance:[jobs,attendance],Confirmation:[jobs,confirmed],Incidents:[reports,a=>a.length],Readiness:[checks,readinessRate],Training:[lessons.filter(range),a=>a.length]})[chart.value]
+  const trend=card(body,chart.value+' by Month');empty(trend,list,'No records for these filters.')
+  const months=uniq(list.map(x=>dateOf(x).slice(0,7))).sort()
+  const points=months.map(m=>[m,calc(list.filter(x=>dateOf(x).startsWith(m)))])
+  const max=['Training','Incidents'].includes(chart.value)?Math.max(1,...points.map(x=>x[1])):100
+  for(const [m,value] of points){
+   const line=row(trend);node(line,'strong',m);const bar=node(line,'progress');bar.max=max;bar.value=parseFloat(value)||0;bar.setAttribute('aria-label',m+' '+chart.value);node(line,'span',value);rows.push([chart.value,m,value])
+  }
+  mcAction(body,'Export CSV',()=>csv(rows))
+ }
+ filters.oninput=run;run()
+}
+const handlers={directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+async function mount(k){
+ const p=document.getElementById('wsContent')
+ if(!p||!mcClient)return
+ const gen=epoch
+ try{
+  if(k==='home')return await home(p)
+  if(!mcShared)return
+  const ctx=await context()
+  if(gen!==epoch||!p.isConnected)return
+  const view=handlers[k]||(k==='sunday'?command:k==='mydashboard'?dashboard:null)
+  if(view)await view(p,ctx)
+ }catch(e){if(p.isConnected){const error=para(p,'Unable to load this section. '+e.message);error.role='alert'}}
+}
+return {pages,menu,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
+})()
