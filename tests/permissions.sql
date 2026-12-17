@@ -14,6 +14,8 @@ begin
  begin perform public.mc_review_department(req,'Approved');raise exception 'self approval';exception when others then if sqlerrm<>'Access denied' then raise;end if;end;
  begin insert into public.mc_readiness values(current_date,'QA','Perfect Sound','Ready');raise exception 'member readiness';exception when insufficient_privilege then null;end;
  begin insert into public.mc_incidents(department,body) values('Perfect Sound','QA');raise exception 'out of scope report';exception when insufficient_privilege then null;end;
+ begin insert into public.mc_assets(department,category,name,path) values('Photography','QA','QA','Photography/abc.pdf');raise exception 'member asset upload';exception when insufficient_privilege then null;end;
+ begin insert into public.mc_spotlights(name,department,achievement,recognition_date,consent) values('QA','Photography','QA',current_date,true);raise exception 'member publication';exception when insufficient_privilege then null;end;
  insert into public.mc_suggestions(category,body) values('Equipment','QA');
  insert into public.mc_debriefs(service_date,service_type,department,wins) values(current_date,'QA','Photography','QA');
  perform set_config('request.jwt.claims',json_build_object('sub',l,'role','authenticated')::text,true);
@@ -23,7 +25,7 @@ begin
  insert into public.mc_readiness(service_date,service_type,department,status) values(current_date,'QA','Perfect Sound','Ready');
  insert into public.mc_equipment(name,department,status) values('QA','Perfect Sound','Under Maintenance') returning id into item;
  insert into public.mc_maintenance(equipment_id,work_date,work) values(item,current_date,'QA');
- insert into public.mc_assets(department,category,name,path) values('Perfect Sound','QA','QA','Perfect Sound/qa.pdf');
+ insert into public.mc_assets(department,category,name,path) values('Perfect Sound','QA','QA','Perfect Sound/abc.pdf');
  perform public.mc_review_department(req,'Approved');
  perform set_config('request.jwt.claims',json_build_object('sub',m,'role','authenticated')::text,true);
  if not exists(select from public.mc_equipment where id=item) or not exists(select from public.mc_assets where name='QA') or not exists(select from public.mc_readiness where updated_by=l) or not exists(select from public.mc_signals where department='Perfect Sound') then raise exception 'approval missing';end if;
@@ -33,6 +35,14 @@ begin
  begin perform public.mc_review_department(req,'Approved');raise exception 'out of scope approval';exception when others then if sqlerrm<>'Access denied' then raise;end if;end;
  perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
  perform public.mc_review_department(req,'Declined');
+ insert into public.mc_spotlights(name,department,achievement,recognition_date,consent) values('QA-test-only','Photography','QA',current_date,false);
+ set local role anon;
+ if exists(select 1 from public.mc_spotlights where name='QA-test-only') then raise exception 'unapproved spotlight';end if;
+ set local role authenticated;
+ update public.mc_spotlights set consent=true where name='QA-test-only';
+ set local role anon;
+ if not exists(select 1 from public.mc_spotlights where name='QA-test-only') then raise exception 'approved publication';end if;
+ set local role authenticated;
  update public.mc_suggestions set status='Approved' where author=m;
  if not found then raise exception 'admin review'; end if;
  if (select count(*) from public.mc_signals)<4 then raise exception 'admin diagrams';end if;

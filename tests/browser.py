@@ -22,8 +22,8 @@ with sync_playwright() as pw:
  mcShared=role==='anon'?null:user;
  const lib=[{content_key:'library-4',department:'Photography',payload:{courses:{5:{name:'QA',units:[['Unit','Description','Answer','Exercise']]}},stations:{},issues:{}}}];
  installLibrary(mcShared?lib:[]);
- const data=window.records={profiles:[user],department_content:lib,leadership_scope:[{department:'Photography'}],announcements:[{body:'Test',featured:true,created_at:'2026-01-01'}],equipment:[{id:2,name:'QA',department:'Photography',status:'Operational'}],signals:[{title:'QA',nodes:[{name:'Test',purpose:'QA'}]}],roster:[{service_date:'2099-01-01',department:'Photography',user_id:'u',attendance:'Present',response:'Confirmed'}]};
- mcClient={from(table){let result=data[table.slice(3)]??=[];const q={then(ok){ok({data:result})},insert(body){result.push({...body,id:42,created_at:'2026-01-01',updated_at:'2026-01-01'});return q},update(body){Object.assign(result[0],body);return q},select(){return q},single(){return Promise.resolve({data:result[0]})},range(){return q},order(){return q},limit(){return q},eq(){return q}};return q},rpc:async()=>({data:[user]}),storage:{from:()=>({download:async()=>({error:true}),upload:async()=>({data:{}})})},channel:()=>({on:()=>({subscribe:()=>1})}),removeChannel:()=>{}}
+ const data=window.records={profiles:[user],department_content:lib,leadership_scope:[{department:'Photography'}],announcements:[{body:'Test',featured:true,created_at:'2026-01-01'}],equipment:[{id:2,name:'QA',department:'Photography',status:'Operational'}],signals:[{department:'Photography',title:'QA',nodes:[{name:'Test',purpose:'QA'}]}],roster:[{service_date:'2099-01-01',department:'Photography',user_id:'u',attendance:'Present',response:'Confirmed'}]};
+ mcClient={from(table){let result=data[table.slice(3)]??=[];const q={then(ok){ok({data:result})},upsert(body){return this.insert(body)},insert(body){result.push({...body,id:42,created_at:'2026-01-01',updated_at:'2026-01-01'});return q},update(body){Object.assign(result[0],body);return q},select(){return q},single(){return Promise.resolve({data:result[0]})},range(){return q},order(k){if(table==='mc_training'&&k==='id')throw Error('No training id');return q},limit(){return q},eq(){return q}};return q},rpc:async()=>({data:[user]}),storage:{from:()=>({download:async()=>({error:true}),upload:async()=>({data:{}})})},channel:()=>({on:()=>({subscribe:()=>1})}),removeChannel:()=>{}}
  };
  window.go=k=>{history.replaceState(null,'','#'+k);render()}
  }""")
@@ -49,5 +49,42 @@ with sync_playwright() as pw:
  p.locator('#wsContent textarea').fill('Test')
  p.locator('#wsContent form button').click()
  assert p.evaluate("records.suggestions.length===1")
+ p.evaluate("go('analytics')")
+ assert p.evaluate("key==='account'")
+ p.evaluate("fixture('admin');go('signals')")
+ p.locator('#wsContent button').first.click()
+ assert 'QA' in p.locator('#wsContent').text_content()
+ for route,table in [('inventory','equipment'),('articles','articles'),('debrief','debriefs'),('spotlight','spotlights'),('assets','assets')]:
+  p.evaluate('k=>go(k)',route)
+  f=p.locator('#wsContent form').first
+  f.wait_for(state='attached')
+  f.evaluate("""f=>{if(f.closest('details'))f.closest('details').open=true}""")
+  for x in f.locator('input,textarea').all():
+   typ=x.get_attribute('type')
+   if typ=='date':x.fill('2026-01-01')
+   elif typ=='checkbox':x.check()
+   elif typ=='file':x.set_input_files('icon-192.png')
+   else:x.fill('Example')
+  count=p.evaluate("t=>records[t]?.length||0",table)
+  f.locator('button').click()
+  p.wait_for_timeout(120)
+  assert p.evaluate("t=>records[t]?.length",table)==count+1,(route,p.locator('#wsContent').text_content()[:180])
+  print(route,'form submitted')
+ p.evaluate("go('sunday')")
+ p.locator('#wsContent select').first.select_option('Ready')
+ assert p.evaluate("records.readiness[0].status==='Ready'")
+ p.evaluate("go('assets')")
+ p.locator('#wsContent details summary').first.click()
+ p.locator('#wsContent form input[type=text]').first.fill('Invalid')
+ p.locator('#wsContent input[type=file]').set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'Not an image'})
+ p.locator('#wsContent form button').click()
+ p.wait_for_timeout(100)
+ assert 'do not match' in p.locator('#wsContent').text_content()
+ p.evaluate("go('directory')")
+ p.locator('#wsContent input[type=search]').fill('Missing')
+ assert 'No matching records' in p.locator('#wsContent').text_content()
+ p.evaluate("go('mydashboard')")
+ assert 'Welcome Back, Sample!' in p.locator('#page').text_content()
  print('errors',errors[:12])
  assert not errors
+ p.wait_for_timeout(300);b.close()

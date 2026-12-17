@@ -51,6 +51,7 @@ async function read(t,columns='*'){
  for(let offset=0;;offset+=500){
   let q=db(t).select(columns)
   if(t==='readiness')q=q.order('service_date').order('service_type').order('department')
+  else if(t==='training')q=q.order('user_id').order('lesson_id')
   else q=q.order(t==='department_content'?'content_key':'id')
   const part=await check(q.range(offset,offset+499))
   rows.push(...part);if(part.length<500)return rows
@@ -60,6 +61,7 @@ async function write(t,body,id){return check((id?db(t).update(body).eq('id',id):
 async function remove(t,id){await check(db(t).delete().eq('id',id).select('id').single())}
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date())
 function sunday(){const d=new Date(today()+'T00:00Z');d.setUTCDate(d.getUTCDate()+(7-d.getUTCDay())%7);return d.toISOString().slice(0,10)}
+function nextService(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(clock(Date.now()).next))}
 const departments=m=>[m.department,...(m.additional_departments||[])].filter(Boolean)
 const active=m=>!m.removed_at&&!m.suspended
 const person=m=>m?.display_name||'Team member'
@@ -91,7 +93,7 @@ const deptField=ds=>['department','Department',ds,true]
 const text=(k,l,req=false)=>[k,l,'textarea',req]
 function facts(p,r,spec){for(const [key,label] of spec)if(r[key]){const line=para(p,'');node(line,'strong',label+' · ');line.append(String(r[key]))}}
 async function inventory(p,{manage,view}){
- const items=await read('equipment'),history=manage.length?await read('maintenance'):[]
+ const items=(await read('equipment')).filter(x=>view.includes(x.department)),history=manage.length?await read('maintenance'):[]
  const spec=[['name','Equipment name','text',true],deptField(manage),['category','Category'],['manufacturer','Manufacturer'],['model','Model'],['serial_number','Serial number'],['location','Location'],['condition','Condition'],['status','Operational status',statuses],['last_inspection','Last inspection','date'],['next_maintenance','Next maintenance','date'],text('notes','Technical notes')]
  if(manage.length)form(details(p,'Register equipment'),'Register',spec,b=>write('equipment',{...b,notes:b.notes||''}))
  browse(p,items,[deptFilter(view),['Status','status',statuses]],(list,r)=>{
@@ -100,14 +102,14 @@ async function inventory(p,{manage,view}){
   if(manage.includes(r.department)){
    form(details(box,'Edit equipment'),'Save equipment',spec,b=>write('equipment',{...b,notes:b.notes||'',updated_at:new Date().toISOString()},r.id),r)
    const h=details(box,'Maintenance history')
-   for(const a of newest(history.filter(x=>x.equipment_id===r.id),'work_date'))para(h,a.work_date+' · '+a.work)
+   for(const a of newest(history.filter(x=>x.equipment_id===r.id),'work_date')){const entry=details(h,a.work_date+' · '+a.work);form(entry,'Update record',[['work_date','Date','date',true],text('work','Work performed',true)],b=>write('maintenance',b,a.id),a)}
    form(h,'Record maintenance',[['work_date','Date','date',true],text('work','Work performed',true)],b=>write('maintenance',{...b,equipment_id:r.id}),{work_date:today()})
   }
   form(details(box,'Report issue'),'Submit issue',[text('body','What happened?',true)],b=>write('incidents',{department:r.department,body:r.name+' · '+b.body}))
  })
 }
 async function debrief(p,{manage,view}){
- const entries=newest(await read('debriefs'),'service_date')
+ const entries=newest((await read('debriefs')).filter(x=>view.includes(x.department)&&(!mcMemberPreview||[x.author,x.assigned_to].includes(mcShared.id))),'service_date')
  const people=manage.length?(await read('profiles')).filter(active):[]
  const spec=[['service_date','Service date','date',true],['service_type','Service',serviceTypes],deptField(view),text('wins','What went well'),text('challenges','Challenges experienced'),text('issues','Technical issues'),text('solutions','Solutions implemented'),text('lessons','Lessons learned'),text('improvements','Recommended improvements'),text('actions','Follow-up actions')]
  const save=(b,id)=>{if(!spec.slice(3).some(([k])=>b[k]))throw Error('Add feedback before submitting.');return write('debriefs',b,id)}
@@ -142,7 +144,7 @@ async function articles(p,{manage,view}){
  if(mcAllowed('Project Projection'))jump(p,'freeshow')
  const spec=[deptField(manage),['category','Category',categories],['title','Title','text',true],text('symptoms','Symptoms'),text('diagnosis','Diagnostic steps'),text('solution','Recommended solution',true),text('fallback','Emergency fallback'),['equipment','Related equipment'],text('escalation','Escalation guidance')]
  if(manage.length)form(details(p,'Add article'),'Publish article',spec,b=>write('articles',b))
- const items=await read('articles')
+ const items=(await read('articles')).filter(x=>view.includes(x.department))
  fixes.forEach(([title,solution],i)=>{
   if(!mcRouteAllowed('fix-'+i))return
   const cat=categoriesMap(i,title)
@@ -161,9 +163,9 @@ function categoriesMap(i,title){
  if(/PTZ/i.test(title))return categories[4]
  return categories[[1,2,3,2,5,0,0,0,3,3,2,2,1][i]]
 }
-async function signals(p){
+async function signals(p,{view}){
  para(p,'Documented signal paths. Confirm physical ports, input numbers, network settings and display assignments with your lead.')
- const data=await read('signals');empty(p,data,'No diagrams for your departments.')
+ const data=(await read('signals')).filter(x=>view.includes(x.department));empty(p,data,'No diagrams for your departments.')
  for(const r of data){
   const box=card(p,r.title),flow=row(box),info=node(box,'div')
   r.nodes.forEach((n,i)=>{
@@ -230,7 +232,7 @@ async function assets(p,{manage,view}){
   const f=form(details(p,'Upload asset'),'Upload',[deptField(manage),['name','Asset name','text',true],['category','Category',assetTypes],['version','Version'],text('description','Description'),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
   f.file.accept=Object.keys(mime).join(',')
  }
- browse(p,newest(await read('assets')),[deptFilter(view),['Category','category',assetTypes]],(list,r)=>{
+ browse(p,newest((await read('assets')).filter(x=>view.includes(x.department))),[deptFilter(view),['Category','category',assetTypes]],(list,r)=>{
   const c=card(list,r.name);para(c,[r.department,r.category,r.version,r.created_at.slice(0,10)].filter(Boolean).join(' · '));if(r.description)para(c,r.description)
   const ext=r.path.split('.').pop(),bar=row(c)
   if(['png','jpg','webp','mp4'].includes(ext))mcAction(bar,'Preview',()=>{if(!c.querySelector('img,video'))return preview(c,'mc-assets',r.path,r.name,ext==='mp4')})
@@ -250,7 +252,7 @@ async function spotlight(p){
 async function home(p){
  const spot=card(p,'Media Team Spotlight')
  const news=card(p,'Featured Announcements')
- if(!mcClient){para(spot,'Connect to view team recognition.');return}
+ if(!mcClient){para(spot,'Connect to view team recognition.');para(news,'Connect to view announcements.');return}
  const records=await check(db('spotlights').select('name,department,achievement,recognition_date,description,photo').eq('consent',true).order('recognition_date',{ascending:false}).limit(3))
  empty(spot,records,'No recognitions published yet.')
  for(const r of records){
@@ -338,7 +340,7 @@ async function dashboard(p,{id,manage,view}){
  const [roster,news,gear,incidents,tasks]=await Promise.all(['roster','announcements','equipment','incidents','debriefs'].map(t=>read(t)))
  const jobs=roster.filter(a=>a.service_date>=today()).sort((a,b)=>a.service_date.localeCompare(b.service_date))
  const grid=node(p,'div',null,'wsGrid')
- const next=card(grid,'Next Sunday Service');para(next,sunday()+' · 9:15 AM arrival · 10:30 AM ET service')
+ const next=card(grid,'Next Sunday Service');para(next,nextService()+' · 9:15 AM arrival · 10:30 AM ET service')
  const personal=jobs.filter(a=>a.user_id===id)
  empty(next,personal,'No upcoming assignments.')
  for(const r of personal)para(next,[r.service_date,r.department,r.response].join(' · '))
@@ -350,7 +352,7 @@ async function dashboard(p,{id,manage,view}){
  else if(ids.length){para(learn,percent(done.length,ids.length)+' · '+done.length+' of '+ids.length+' approved lessons');const progress=node(learn,'progress');progress.max=ids.length;progress.value=done.length;progress.setAttribute('aria-label','Lesson completion')}
  else para(learn,'No approved lessons yet.')
  jump(learn,resume||'academy')
- const todo=card(grid,'My Responsibilities'),assigned=tasks.filter(x=>x.assigned_to===id&&x.status!=='Completed')
+ const todo=card(grid,'My Responsibilities'),assigned=tasks.filter(x=>view.includes(x.department)&&x.assigned_to===id&&x.status!=='Completed')
  empty(todo,assigned,'No open follow-up actions.')
  assigned.forEach(t=>para(todo,t.department+' · '+(t.actions||t.status)))
  jump(todo,'debrief')
@@ -430,11 +432,11 @@ async function mount(k){
  const gen=epoch
  try{
   if(k==='home')return await home(p)
-  if(!mcShared)return
+  if(!mcShared||!['mydashboard','sunday'].includes(k)&&!Object.hasOwn(handlers,k))return
   const ctx=await context()
   if(gen!==epoch||!p.isConnected)return
-  const view=handlers[k]||(k==='sunday'?command:k==='mydashboard'?dashboard:null)
-  if(view)await view(p,ctx)
+  const view=Object.hasOwn(handlers,k)?handlers[k]:null;const load=view||(k==='sunday'?command:k==='mydashboard'?dashboard:null)
+  if(load)await load(p,ctx)
  }catch(e){if(p.isConnected){const error=para(p,'Unable to load this section. '+e.message);error.role='alert'}}
 }
 return {pages,menu,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
