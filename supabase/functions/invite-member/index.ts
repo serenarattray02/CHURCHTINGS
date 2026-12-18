@@ -1,13 +1,14 @@
 const origin = 'https://churchtings.vercel.app'
-const headers = {
-  'Access-Control-Allow-Origin': origin,
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Cache-Control': 'no-store'
-}
-const reply = (status: number, message: string) => Response.json({message}, {status, headers})
-
+const newOrigin = 'https://mediacentralny.vercel.app'
 Deno.serve(async (req: Request) => {
+  const headers = {
+    'Access-Control-Allow-Origin': req.headers.get('origin') === newOrigin ? newOrigin : origin,
+    'Vary': 'Origin',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Cache-Control': 'no-store'
+  }
+  const reply = (status: number, message: string) => Response.json({message}, {status, headers})
   if (req.method === 'OPTIONS') return new Response(null, {headers})
   if (req.method !== 'POST') return reply(405, 'POST required')
   const authorization = req.headers.get('authorization')
