@@ -1,6 +1,7 @@
 // Data is requested with the current member session. All writes are subject to RLS.
 const Workspace=(()=>{
 const pages={
+ culture:['Ministry Culture','team'],
  schedule:['My Service Schedule','sunday'],
  inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
  assets:['Media Asset Library','resources'],directory:['Team Directory','team'],
@@ -93,12 +94,93 @@ const deptFilter=view=>['Department','department',view]
 const deptField=ds=>['department','Department',ds,true]
 const text=(k,l,req=false)=>[k,l,'textarea',req]
 function facts(p,r,spec){for(const [key,label] of spec)if(r[key]){const line=para(p,'');node(line,'strong',label+' · ');line.append(String(r[key]))}}
-async function inventory(p,{manage,view}){
- const items=(await read('equipment')).filter(x=>view.includes(x.department)),history=manage.length?await read('maintenance'):[]
+function publications(p,rows,canEdit,asset){
+ const fields=[['title','Title','text',true],text('body',asset?'Technical instructions':'Ministry culture and team values',true)]
+ function draft(parent,values={}){
+  const target=asset?{equipment_id:asset.id,department:asset.department}:{}
+  form(parent,'Save draft',fields,b=>write('publications',{...target,...b}),values)
+ }
+ const published=newest(rows.filter(x=>x.approved_at),'approved_at')
+ const current=asset?published:published.slice(0,1)
+ empty(p,current,'No approved content yet.')
+ for(const doc of current){
+  const section=card(p,doc.title)
+  node(section,'p',doc.body,'preserveLines')
+ }
+ if(!canEdit)return
+ draft(details(p,asset?'New technical document':'New culture draft'))
+ for(const doc of newest(rows)){
+  const box=details(p,(doc.approved_at?'Approved':'Draft')+' · '+doc.title)
+  node(box,'p',doc.body,'preserveLines')
+  draft(details(box,'Edit as new draft'),doc)
+  const buttons=row(box)
+  mcAction(buttons,doc.approved_at?'Unpublish':'Approve and publish',async()=>{
+   await write('publications',{approved_at:doc.approved_at?null:new Date().toISOString()},doc.id)
+   render(false)
+  })
+  if(!doc.approved_at)mcAction(buttons,'Discard draft',async()=>{
+   if(confirm('Discard this draft?')){await remove('publications',doc.id);render(false)}
+  })
+ }
+}
+async function culture(p){
+ const docs=(await read('publications')).filter(d=>d.equipment_id==null)
+ publications(p,docs,admin())
+ jump(p,'academy','Continue to training')
+}
+function preventive(p,r,plans,runs,people,id,lead){
+ const tasks=plans.filter(x=>x.equipment_id===r.id)
+ if(!lead&&!tasks.length)return
+ const box=details(p,'Preventive maintenance · '+tasks.filter(t=>!t.paused&&t.due<=today()).length+' due')
+ const members=people.filter(m=>active(m)&&departments(m).includes(r.department))
+ const spec=[['operator_id','Operator',[['Choose operator',''],...members.map(m=>[person(m),m.id])],true],['interval_days','Repeat every (days)','number',true],['due','Next due','date',true]]
+ function editor(parent,t){
+  const f=form(parent,t?'Update schedule':'Schedule task',t?spec:[['task','Task','text',true],...spec],
+   b=>write('plans',t?b:{...b,equipment_id:r.id,department:r.department},t?.id),t)
+  f.interval_days.min=1;f.interval_days.max=3650
+ }
+ if(lead)editor(details(box,'New recurring task'))
+ for(const t of tasks.sort((a,b)=>a.due.localeCompare(b.due))){
+  const panel=card(box,t.task)
+  para(panel,(t.paused?'Paused':'Due '+t.due)+' · Every '+t.interval_days+' days · '+(t.operator_id===id?'You':person(members.find(m=>m.id===t.operator_id))))
+  if(lead){
+   editor(details(panel,'Edit schedule'),t)
+   mcAction(panel,t.paused?'Resume':'Pause',async()=>{await write('plans',{paused:!t.paused},t.id);render(false)})
+  }
+  if(!t.paused&&t.operator_id===id&&t.due<=today())
+   form(panel,'Record completion',[text('work','Work performed and issues found',true)],b=>write('runs',{...b,plan_id:t.id,scheduled:t.due}))
+  for(const run of newest(runs.filter(a=>a.plan_id===t.id),'completed_at')){
+   const entry=details(panel,new Date(run.completed_at).toLocaleDateString()+' · '+(run.reviewed_at?'Reviewed':'Awaiting review'))
+   para(entry,(run.operator_id===id?'You':person(people.find(m=>m.id===run.operator_id)))+' · '+run.work)
+   if(run.reviewed_at)para(entry,'Follow-up · '+run.follow_up+' · '+new Date(run.reviewed_at).toLocaleDateString())
+   if(lead)form(entry,'Save leader review',[text('follow_up','Follow-up action or reason none is needed',true)],b=>write('runs',b,run.id),run)
+  }
+ }
+}
+function passport(box,r){
+ const url=location.origin+location.pathname+'#inventory/'+r.id
+ const link=node(box,'a','Asset ID · MC-'+r.id,'btn')
+ link.href=url
+ const code=details(box,'Passport QR code')
+ code.ontoggle=()=>{
+  if(!code.open||code.querySelector('img'))return
+  const qr=qrcode(0,'M')
+  qr.addData(url);qr.make()
+  code.insertAdjacentHTML('beforeend',qr.createImgTag(5,20,'Scan to open this passport after sign-in'))
+ }
+}
+async function inventory(p,{id,manage,view}){
+ const target=location.hash.match(/^#inventory\/(\d+)$/)?.[1]
+ const [docs,plans,runs,people]=await Promise.all([read('publications'),read('plans'),read('runs'),manage.length?read('profiles'):[]])
+ if(target)jump(p,'inventory','All equipment')
+ const items=(await read('equipment')).filter(x=>view.includes(x.department)&&(!target||String(x.id)===target)),history=manage.length?await read('maintenance'):[]
  const spec=[['name','Equipment name','text',true],deptField(manage),['category','Category'],['manufacturer','Manufacturer'],['model','Model'],['serial_number','Serial number'],['location','Location'],['condition','Condition'],['status','Operational status',statuses],['last_inspection','Last inspection','date'],['next_maintenance','Next maintenance','date'],text('notes','Technical notes')]
  if(manage.length)form(details(p,'Register equipment'),'Register',spec,b=>write('equipment',{...b,notes:b.notes||''}))
  browse(p,items,[deptFilter(view),['Status','status',statuses]],(list,r)=>{
-  const box=details(list,[r.name,r.department,r.status].join(' · '))
+  const box=details(list,[r.name,r.department,r.status].join(' · '),!!target)
+  passport(box,r)
+  publications(details(box,'Technical documentation'),docs.filter(d=>d.equipment_id===r.id),manage.includes(r.department),r)
+  preventive(box,r,plans,runs,people,id,manage.includes(r.department))
   facts(box,r,spec.slice(2))
   if(manage.includes(r.department)){
    form(details(box,'Edit equipment'),'Save equipment',spec,b=>write('equipment',{...b,notes:b.notes||'',updated_at:new Date().toISOString()},r.id),r)
@@ -486,6 +568,10 @@ async function schedulePage(p,{id,view,manage}){
   mcAction(buttons,'Withdraw',async()=>{await remove('availability',a.id);render(false)})
  }
  if(manage.length){
+  const service=card(p,'Upcoming team assignments')
+  const assignments=roster.filter(a=>upcoming(a)&&manage.includes(a.department)).sort(byDate)
+  empty(service,assignments,'No upcoming team assignments.')
+  for(const job of assignments)para(service,summary(job)+' · '+person(profiles.find(m=>m.id===job.user_id))+' · '+job.response)
   const team=card(p,'Team Availability')
   const entries=pending.filter(a=>manage.includes(a.department))
   empty(team,entries,'No outstanding availability submissions.')
@@ -499,7 +585,7 @@ async function schedulePage(p,{id,view,manage}){
   jump(team,'operationscenter','Manage roster & attendance')
  }
 }
-const handlers={schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+const handlers={culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
 async function mount(k){
  const p=document.getElementById('wsContent')
  if(!p||!mcClient)return
@@ -513,5 +599,14 @@ async function mount(k){
   if(load)await load(p,ctx)
  }catch(e){if(p.isConnected){const error=para(p,'Unable to load this section. '+e.message);error.role='alert'}}
 }
-return {pages,menu,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
+async function onboarding(parent){
+ const panel=details(parent,'Ministry culture and team values')
+ try{
+  const docs=await check(db('publications').select('title,body').is('equipment_id',null).not('approved_at','is',null).order('approved_at',{ascending:false}).limit(1))
+  if(!docs.length){panel.remove();return}
+  node(panel,'strong',docs[0].title)
+  node(panel,'p',docs[0].body,'preserveLines')
+ }catch{panel.remove()}
+}
+return {onboarding,pages,menu,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
 })()

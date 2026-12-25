@@ -47,3 +47,27 @@ body{background:var(--studio-black);color:var(--studio-white)}
 @media(max-width:960px){#page .wsQuick{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.wsGrid,#page:has(.hero)>#wsContent{grid-template-columns:minmax(0,1fr)}#page .wsQuick .card{padding:14px}#page .wsQuick strong{font-size:17px;overflow-wrap:anywhere}.wsLinks .btn{flex:1 1 140px;justify-content:center;text-align:center;font-size:14px}#wsContent details{padding:12px}#wsContent .wsField{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Department workspaces share the existing camera still and typography. */
+#page .departmentFilms {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));
+ gap:1rem;
+}
+#page .departmentFilms .card {
+ display:flex;
+ flex-direction:column;
+ align-items:flex-start;
+ justify-content:flex-end;
+ min-height:clamp(14rem,24vw,19rem);
+ padding:1.4rem;
+ background:linear-gradient(180deg,#10090712,#100907de 52%,#090909fc),
+ url('/camera.webp') center 42% / cover;
+ color:white;
+}
+#page .departmentFilms .card:nth-child(even){background-position:center,75% 55%}
+#page .departmentFilms .card small{color:#eee}
+#page .departmentFilms .card .tag{color:#ffc2c2}
+#page :focus-visible{outline:3px solid #ffb5ba;outline-offset:3px}
+#wsContent .preserveLines{white-space:pre-wrap}
+#wsContent details img{max-width:100%;height:auto}

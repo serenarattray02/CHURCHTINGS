@@ -1,6 +1,6 @@
 // Keep one atomic public shell. A new worker waits for open tabs to close.
-const version='flny-media-v7'
-const files=['/','/workspace.js','/studio.css','/manifest.webmanifest','/camera.webp','/icon-192.png','/icon-512.png']
+const version='flny-media-v8'
+const files=['/','/qrcode.js','/workspace.js','/studio.css','/manifest.webmanifest','/camera.webp','/icon-192.png','/icon-512.png']
 self.addEventListener('install',event=>event.waitUntil(
  caches.open(version).then(cache=>cache.addAll(files.map(path=>new Request(path,{cache:'reload',credentials:'omit'}))))
 ))

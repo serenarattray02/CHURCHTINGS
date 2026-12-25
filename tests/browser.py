@@ -11,7 +11,7 @@ with sync_playwright() as pw:
  p.on('console',lambda m:errors.append(m.text[:200]) if m.type=='error' else None)
  def serve(route):
   name=urlparse(route.request.url).path.lstrip('/') or 'index.html'
-  if name in ['index.html','studio.css','workspace.js','camera.webp']:route.fulfill(path=name)
+  if name in ['index.html','studio.css','workspace.js','qrcode.js','camera.webp']:route.fulfill(path=name)
   else:route.fulfill(body='')
  p.route('**/*',serve)
  p.goto('https://localhost/')
@@ -31,9 +31,9 @@ with sync_playwright() as pw:
   p.set_viewport_size(dict(width=width,height=900))
   for role in ('anon','member','leader','admin'):
    p.evaluate('role=>fixture(role)',role)
-   routes=['home','sunday','resources','help','mydashboard']+p.evaluate('Object.keys(Workspace.pages)')
+   routes=['home','sunday','resources','help','mydashboard','workspace','academy']+p.evaluate('Object.keys(Workspace.pages)')
    for route in routes:
-    if role=='anon' and route not in routes[:5] or role!='admin' and route in ['analytics','spotlight']:
+    if role=='anon' and route not in routes[:7] or role!='admin' and route in ['analytics','spotlight']:
      assert not p.evaluate('k=>mcRouteAllowed(k)',route)
      continue
     p.evaluate('k=>go(k)',route)
@@ -99,6 +99,30 @@ with sync_playwright() as pw:
  assert 'No matching records' in p.locator('#wsContent').text_content()
  p.evaluate("go('mydashboard')")
  assert 'Welcome Back, Sample!' in p.locator('#page').text_content()
+ p.evaluate("fixture('anon');go('inventory/2')")
+ assert p.evaluate("key==='account'")
+ p.evaluate("fixture('member');go('inventory/2')")
+ qr=p.get_by_text('Passport QR code',exact=True)
+ qr.focus()
+ p.keyboard.press('Enter')
+ p.locator('#wsContent img').wait_for()
+ assert p.locator('#wsContent a[href$="#inventory/2"]').count()==1
+ assert not p.get_by_text('New technical document',exact=True).count()
+ p.evaluate("go('inventory/999')")
+ p.get_by_text('No matching records.',exact=True).wait_for()
+ p.evaluate("go('workspace')")
+ assert p.locator('.departmentFilms a').count()==1
+ p.evaluate("go('culture')")
+ p.get_by_text('No approved content yet.',exact=True).wait_for()
+ assert not p.locator('#wsContent form').count()
+ p.evaluate("fixture('admin');go('culture')")
+ p.get_by_text('New culture draft',exact=True).click()
+ p.locator('#wsContent input').fill('Values')
+ p.locator('#wsContent textarea').fill('Test only')
+ p.get_by_text('Save draft',exact=True).click()
+ p.get_by_text('Draft · Values',exact=True).click()
+ p.get_by_text('Approve and publish',exact=True).click()
+ p.get_by_text('Approved · Values',exact=True).wait_for()
  print('errors',errors[:12])
  assert not errors
  p.wait_for_timeout(300);b.close()
