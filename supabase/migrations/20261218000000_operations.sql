@@ -123,4 +123,15 @@ end $$;
 create trigger approval before update on public.mc_publications for each row execute function mc_private.record_operation();
 create trigger operator_check before insert or update on public.mc_plans for each row execute function mc_private.record_operation();
 create trigger completion before insert or update on public.mc_runs for each row execute function mc_private.record_operation();
+-- The existing privileged RPC bypasses row policies. Check current access here too.
+create or replace function public.mc_respond_roster(assignment_id bigint, answer text)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not mc_private.mc_active() or answer is null or answer not in ('Confirmed','Unavailable') then
+  raise exception 'Access denied';
+ end if;
+ update public.mc_roster set response=answer
+ where id=assignment_id and user_id=auth.uid() and mc_private.can_view(department);
+ if not found then raise exception 'Assignment not found'; end if;
+end $$;
 commit;

@@ -9,7 +9,7 @@ grant usage on schema auth,mc_private to authenticated;
 create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
 create table mc_profiles(id uuid primary key,department text,additional_departments text[],suspended boolean default false,removed_at timestamp,role text);
 create table mc_equipment(id bigint primary key,department text);
-create table mc_roster(user_id uuid,department text);
+create table mc_roster(user_id uuid,department text,id bigint default 1,response text);
 create table mc_audit(actor uuid,action text);
 create function mc_private.mc_active() returns boolean language sql security definer as $$select exists(select from public.mc_profiles where id=auth.uid() and not suspended)$$;
 create function mc_private.mc_is_admin() returns boolean language sql security definer as $$select role='admin' from public.mc_profiles where id=auth.uid()$$;

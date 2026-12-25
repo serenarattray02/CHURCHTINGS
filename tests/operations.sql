@@ -18,6 +18,8 @@ begin
  begin insert into mc_roster values(m,'Photography');raise exception 'wrong scope';exception when insufficient_privilege then null;end;
  if exists(select from mc_equipment) or exists(select from mc_plans) or exists(select from mc_publications) then raise exception 'cross team';end if;
  perform set_config('test.uid',m::text,true);
+ perform public.mc_respond_roster(1,'Confirmed');
+ if not exists(select from mc_roster where response='Confirmed') then raise exception 'confirmation';end if;
  update mc_equipment set department='Perfect Sound';
  if found then raise exception 'member equipment write';end if;
  if exists(select from mc_publications) then raise exception 'draft';end if;
@@ -37,6 +39,11 @@ begin
  if (select count(*) from mc_publications)<>2 then raise exception 'missing publication';end if;
  perform set_config('test.uid',other::text,true);
  if (select count(*) from mc_publications)<>1 then raise exception 'publication scope';end if;
+ reset role;
+ update mc_profiles set department=null where id=m;
+ set local role authenticated;
+ perform set_config('test.uid',m::text,true);
+ begin perform public.mc_respond_roster(1,'Unavailable');raise exception 'revoked access';exception when others then if sqlerrm<>'Assignment not found' then raise;end if;end;
  reset role;
 end $$;
 rollback;
