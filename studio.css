@@ -378,3 +378,19 @@ dialog:not(.booth){background:var(--ed-paper);border-color:var(--ed-line);color:
  #page .wsQuick .card small{font-size:14px}
 }
 }
+
+@media screen{
+ aside .brand svg path:nth-child(2){stroke:var(--ed-ink)}
+ #mcAccount #mcLogin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 12px;max-width:560px;width:100%;padding:clamp(20px,4vw,36px);background:var(--ed-paper);border:1px solid var(--ed-line);border-radius:6px;margin:20px 0 24px}
+ #mcAccount #mcLogin>p{grid-column:1/-1;margin:0}
+ #mcAccount #mcLogin label{display:grid;gap:8px;font-size:15px;font-weight:700;color:var(--ed-ink)}
+ #mcAccount #mcLogin input{width:100%;min-height:46px;display:block;background:white}
+ #mcAccount #mcLogin button{justify-content:center;text-align:center;min-width:0;white-space:normal}
+ @media(min-width:981px){
+  #page #team .grid>.card:not(:has(.link:not([hidden]))){grid-template-columns:42px minmax(150px,.85fr) minmax(0,2.05fr)}
+ }
+ @media(max-width:480px){
+  #mcAccount #mcLogin{grid-template-columns:1fr}
+  #mcAccount #mcLogin button{grid-column:1/-1}
+ }
+}
