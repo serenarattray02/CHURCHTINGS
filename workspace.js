@@ -8,7 +8,7 @@ const pages={
  inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
  assets:['Media Asset Library','resources'],directory:['Team Directory','team'],
  analytics:['Administrator Analytics','sunday'],suggestions:['Suggestions','team'],
- spotlight:['Manage Spotlight','team'],signals:['Signal Flow','resources'],articles:['Knowledge Base','help']
+ spotlight:['Manage Spotlight','team'],signals:['Equipment Signal Flow Explorer','resources'],faq:['Department FAQs','help'],capacity:['ATEM Storage Calculator','resources'],articles:['Knowledge Base','help']
 }
 const admin=()=>mcShared?.role==='admin'&&!mcMemberPreview
 const manager=()=>admin()||mcShared?.role==='leader'
@@ -225,44 +225,233 @@ async function suggestions(p,{id}){
   if(admin())form(c,'Save status',[['status','Status',states]],b=>write('suggestions',b,r.id),r)
  })
 }
-async function articles(p,{manage,view}){
- jump(p,'help','Existing troubleshooting guides')
- if(mcAllowed('Project Projection'))jump(p,'freeshow')
- const spec=[deptField(manage),['category','Category',categories],['title','Title','text',true],text('symptoms','Symptoms'),text('diagnosis','Diagnostic steps'),text('solution','Recommended solution',true),text('fallback','Emergency fallback'),['equipment','Related equipment'],text('escalation','Escalation guidance')]
- if(manage.length)form(details(p,'Add article'),'Publish article',spec,b=>write('articles',b))
+const articleFields=[text('symptoms','Symptoms'),text('diagnosis','Diagnostic steps'),text('solution','Recommended solution',true),text('fallback','Emergency fallback'),['equipment','Related equipment'],text('escalation','Escalation guidance')]
+const articleKey=r=>r.route||r.id
+async function libraryArticles(view){
  const items=(await read('articles')).filter(x=>view.includes(x.department))
  fixes.forEach(([title,solution],i)=>{
   if(!mcRouteAllowed('fix-'+i))return
   const cat=categoriesMap(i,title)
   items.push({title,solution,fallback:backups[i],symptoms:aliases[i],category:cat,department:cat===categories[5]?'Perfect Sound':categories.indexOf(cat)<2?'Project Projection':'ATEM/Camera',route:'fix-'+i,escalation:'Confirm changes with the department lead before changing live connections.'})
  })
- browse(p,items,[deptFilter(view),['Category','category',categories]],(list,r)=>{
-  const c=details(list,r.title+' · '+r.category);facts(c,r,spec.slice(3))
+ return items.filter(r=>view.includes(r.department))
+}
+function articleEditor(parent,manage,images,r){
+ const spec=[deptField(ordered(manage)),['category','Category',categories],['title','Title','text',true],...articleFields,['screenshot_id','Approved screenshot',[]]]
+ const f=form(parent,r?'Save article':'Publish article',spec,b=>write('articles',b,r?.id),r)
+ function options(){
+  f.screenshot_id.replaceChildren(new Option('No screenshot',''))
+  for(const a of images.filter(a=>a.department===f.department.value))
+   f.screenshot_id.add(new Option(a.name,a.id,false,r?.screenshot_id===a.id))
+ }
+ f.department.onchange=options
+ options()
+}
+function focusHeading(el){
+ el.focus({preventScroll:true})
+ el.scrollIntoView({block:'start'})
+}
+function readingPage(p,r,images,manage){
+ const doc=node(p,'article',null,'reader')
+ const base='articles/'+articleKey(r)
+ const title=node(doc,'h2',r.title)
+ title.tabIndex=-1
+ para(doc,[r.department,r.category,r.updated_at?.slice(0,10)].filter(Boolean).join(' · '))
+ const toc=node(doc,'nav',null,'wsLinks')
+ toc.setAttribute('aria-label','Table of contents')
+ const content=node(doc,'div')
+ function heading(key,label){
+  const h=node(content,'h3',label)
+  h.id=base+'/'+key;h.tabIndex=-1
+  const a=jump(toc,h.id,label)
+  a.onclick=e=>{
+   if(e.ctrlKey||e.metaKey||e.shiftKey)return
+   e.preventDefault();e.stopPropagation()
+   history.replaceState(null,'',a.hash);focusHeading(h)
+  }
+ }
+ for(const [key,label] of articleFields)if(r[key]){
+  heading(key,label)
+  node(content,'p',String(r[key]),'preserveLines')
+ }
+ const shot=images.find(x=>x.department===r.department&&x.id===r.screenshot_id)
+ if(shot){
+  heading('image','Screenshot')
+  const frame=details(content,'Expand screenshot · '+shot.name)
+  frame.ontoggle=async()=>{
+   if(!frame.open||frame.dataset.loaded)return
+   frame.dataset.loaded='true'
+   try{
+    await preview(frame,'mc-assets',shot.path,shot.name)
+    if(!frame.querySelector('img'))throw Error()
+   }catch{para(frame,'Screenshot unavailable. Reopen the article to retry.')}
+  }
+ }
+ const bar=row(doc)
+ mcAction(bar,'Print article',()=>window.print())
+ if(r.route)jump(bar,r.route,'Open troubleshooting guide')
+ if(!r.route&&manage.includes(r.department))articleEditor(details(p,'Edit article'),manage,images,r)
+ const section=location.hash.slice(1)
+ focusHeading(section.startsWith(base+'/')&&document.getElementById(section)||title)
+}
+async function articles(p,{manage,view}){
+ const [items,assets]=await Promise.all([libraryArticles(view),read('assets')])
+ const images=assets.filter(a=>a.approved_at&&view.includes(a.department)&&/\.(png|jpg|webp)$/i.test(a.path))
+ const target=location.hash.split('/')[1]
+ if(target){
+  jump(p,'articles','All articles')
+  const item=items.find(r=>articleKey(r)===target)
+  if(!item)return para(p,'Article unavailable for your departments.')
+  return readingPage(p,item,images,manage)
+ }
+ jump(p,'help','Existing troubleshooting guides')
+ jump(p,'faq')
+ if(mcAllowed('Project Projection'))jump(p,'freeshow')
+ if(manage.length)articleEditor(details(p,'Add article'),manage,images)
+ browse(p,items,[deptFilter(ordered(view)),['Category','category',categories]],(list,r)=>{
+  const c=details(list,r.title+' · '+r.category)
+  jump(c,'articles/'+articleKey(r),'Reading mode')
+  facts(c,r,articleFields)
   if(r.route)jump(c,r.route,'Open guide')
   else{
    para(c,'Updated '+r.updated_at.slice(0,10))
-   if(manage.includes(r.department))form(details(c,'Edit article'),'Save article',spec,b=>write('articles',b,r.id),r)
+   if(manage.includes(r.department))articleEditor(details(c,'Edit article'),manage,images,r)
   }
  })
+}
+async function faq(p,{view}){
+ const items=await libraryArticles(view)
+ empty(p,view,'No approved departments yet.')
+ for(const d of ordered(view)){
+  const box=card(p,d)
+  const questions=items.filter(r=>r.department===d)
+  for(const r of questions){
+   const q=details(box,'How do I troubleshoot “'+r.title+'”?')
+   para(q,r.fallback||r.solution)
+   jump(q,'articles/'+articleKey(r),'Read the full answer')
+   if(r.route)jump(q,r.route,'Troubleshooting guide')
+  }
+  const training=details(box,'Where can I practice '+d+' skills?')
+  tracks.forEach((t,i)=>{
+   if(courseDepartments[i]!==d||!mcRouteAllowed('track-'+i))return
+   if(t.units.length){
+    const first=details(box,'What should I practice first in '+t.name+'?')
+    para(first,t.units[0][1])
+    jump(first,'lesson-'+i+'-0',t.units[0][0])
+   }
+   jump(training,'track-'+i,t.name)
+   t.units.forEach(([name],j)=>jump(training,'lesson-'+i+'-'+j,name))
+  })
+  if(!training.querySelector('a'))para(training,'No department lessons published yet.')
+  const stationsForTeam=stationKeys.filter(k=>stationDepartments[k]===d&&mcRouteAllowed(k))
+  if(stationsForTeam.length){
+   const q=details(box,'What should I do before and after service?')
+   for(const k of stationsForTeam)jump(q,k,stations[k].name)
+  }
+  if(d==='ATEM/Camera')jump(box,'capacity','How much recording space will I need?')
+  if(!questions.length)para(box,'No troubleshooting articles published yet.')
+ }
 }
 function categoriesMap(i,title){
  if(/PTZ/i.test(title))return categories[4]
  return categories[[1,2,3,2,5,0,0,0,3,3,2,2,1][i]]
 }
-async function signals(p,{view}){
- para(p,'Documented signal paths. Confirm physical ports, input numbers, network settings and display assignments with your lead.')
- const data=(await read('signals')).filter(x=>view.includes(x.department));empty(p,data,'No diagrams for your departments.')
- for(const r of data){
-  const box=card(p,r.title),flow=row(box),info=node(box,'div')
-  r.nodes.forEach((n,i)=>{
-   if(i)node(flow,'span','→')
-   const b=mcAction(flow,n.name,()=>{
-    for(const x of flow.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b))
-    info.replaceChildren();facts(info,n,[['purpose','Purpose'],['connection','Connection'],['setup','Setup'],['problem','Common problem'],['diagnosis','Troubleshooting'],['fallback','Fallback']])
-   })
-   if(!i)b.click()
-  })
+function drawPath(box,nodes){
+ const svg=(parent,tag,attrs)=>{
+  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+  parent.append(el);return el
  }
+ const diagram=svg(box,'svg',{viewBox:'0 0 320 '+nodes.length*100,role:'group','aria-label':'Signal path in documented order',class:'signalPath'})
+ const info=node(box,'section',null,'signalInfo')
+ info.setAttribute('aria-live','polite')
+ const controls=[]
+ function show(i){
+  controls.forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)))
+  info.replaceChildren()
+  node(info,'h4',nodes[i].name)
+  facts(info,nodes[i],[['purpose','Purpose'],['connection','Connection'],['setup','Setup'],['problem','Common problem'],['diagnosis','Troubleshooting'],['fallback','Fallback']])
+ }
+ nodes.forEach((n,i)=>{
+  const top=i*100+4,prev=nodes[i-1]
+  if(prev){
+   // Both source records must explicitly describe this directed edge.
+   const matches=x=>{
+    const chain=(x.connection||'').split('→').map(s=>s.trim())
+    return chain.some((v,j)=>v===prev.name&&chain[j+1]===n.name)
+   }
+   if(matches(prev)&&matches(n))svg(diagram,'path',{d:'M160 '+(top-36)+' v30 m-7 -8 l7 8 7 -8',stroke:'#ffabad','stroke-width':3,fill:'none'})
+   else svg(diagram,'text',{x:160,y:top-14,'text-anchor':'middle',fill:'#ffd6ba'}).textContent='Connection unconfirmed'
+  }
+  const g=svg(diagram,'g',{tabindex:0,role:'button','aria-label':(i+1)+' · '+n.name,transform:'translate(6 '+top+')'})
+  controls.push(g)
+  svg(g,'rect',{width:308,height:64,rx:10})
+  const label=svg(g,'text',{x:154,y:38,'text-anchor':'middle',fill:'white'})
+  label.textContent=(i+1)+'   '+n.name
+  if(label.textContent.length>28){label.setAttribute('textLength','276');label.setAttribute('lengthAdjust','spacingAndGlyphs')}
+  g.onclick=()=>show(i)
+  g.onkeydown=e=>{
+   if(['Enter',' '].includes(e.key)){e.preventDefault();show(i)}
+   if(['ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault()
+    const next=(i+(e.key==='ArrowDown'?1:-1)+nodes.length)%nodes.length
+    controls[next].focus();show(next)
+   }
+  }
+ })
+ show(0)
+}
+async function signals(p,{view}){
+ para(p,'Arrows show connections documented at both ends in the department library. Confirm physical labels with your lead. This view does not monitor equipment.')
+ jump(p,'articles','Technical articles')
+ const [signals,items]=await Promise.all([read('signals'),libraryArticles(view)])
+ const paths=signals.filter(r=>view.includes(r.department)&&Array.isArray(r.nodes)&&r.nodes.length).sort((a,b)=>a.department.localeCompare(b.department))
+ empty(p,paths,'No documented signal paths for your departments.')
+ for(const r of paths){
+  const c=card(p,r.title)
+  para(c,r.department)
+  drawPath(node(c,'div',null,'signalLayout'),r.nodes)
+  const docs=details(c,'Department documentation')
+  for(const item of items.filter(x=>x.department===r.department))jump(docs,'articles/'+articleKey(item),item.title)
+  for(const k of stationKeys.filter(k=>stationDepartments[k]===r.department&&mcRouteAllowed(k)))jump(docs,k,stations[k].name)
+  if(!docs.querySelector('a'))para(docs,'No linked guides available.')
+  if(r.department==='ATEM/Camera')jump(c,'capacity')
+ }
+}
+function capacity(p,{view}){
+ if(!view.includes('ATEM/Camera'))return para(p,'ATEM/Camera department access required.')
+ const c=card(p,'Recording capacity estimate')
+ para(c,'Enter your own recording settings. Count every recorded stream, including program if recorded separately. Use the average bitrate per stream.')
+ const inputs=row(c)
+ function numeric(label,min,max,step='any'){
+  const f=field(inputs,label,'number','',true)
+  Object.assign(f,{min,max,step});return f
+ }
+ const rate=numeric('Bitrate per feed · Mb/s',0.001,1000000)
+ const duration=numeric('Recording duration · minutes',0.01,1000000)
+ const count=numeric('Recorded feeds',1,1000,1)
+ const allowance=numeric('Extra storage allowance · %',0,1000)
+ const disk=numeric('Available space · GB (optional)',0,1e12)
+ disk.required=false
+ const out=node(c,'output',null,'estimate')
+ out.setAttribute('aria-live','polite')
+ const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:3})
+ const gb=n=>n>0&&n<0.001?'<0.001':fmt(n)
+ function calculate(){
+  if(![rate,duration,count,allowance,disk].every(f=>f.validity.valid)){
+   out.textContent='Enter positive bitrate, minutes and whole feeds. Use 0 or more for extra space and allowance.';return
+  }
+  const mbps=rate.valueAsNumber*count.valueAsNumber
+  const perMinute=mbps*60/8000*(1+allowance.valueAsNumber/100)
+  const total=perMinute*duration.valueAsNumber
+  const minutes=Number((disk.valueAsNumber/perMinute).toPrecision(14))
+  out.textContent='Estimated space · '+gb(total)+' GB with allowance\nCombined recording rate · '+gb(mbps/8)+' MB/s'
+  if(disk.value!=='')out.textContent+='\nEstimated capacity · '+fmt(Math.floor(minutes))+' whole minutes · '+(duration.valueAsNumber<=minutes?'Fits estimate':'Short by '+gb(total-disk.valueAsNumber)+' GB')
+ }
+ inputs.oninput=calculate;calculate()
+ para(c,'Decimal GB = Mb/s × feeds × seconds ÷ 8,000, plus the selected percentage. Variable bitrate, audio and file overhead can change actual usage.')
+ para(c,'This estimate cannot verify ISO support, simultaneous feed limits, codec settings or sustained drive write speed. Check your model and approved media specifications before recording.')
+ jump(c,'signals')
 }
 let urls=[],channel,interval,epoch=0
 function cleanup(){
@@ -740,7 +929,7 @@ async function booth(p){
  interval=setInterval(refresh,30000)
  await refresh()
 }
-const handlers={quality,handover,booth,projects,brand:(p,ctx)=>assets(p,ctx,true),culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+const handlers={faq,capacity,quality,handover,booth,projects,brand:(p,ctx)=>assets(p,ctx,true),culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
 async function mount(k){
  const p=document.getElementById('wsContent')
  if(!p||!mcClient)return

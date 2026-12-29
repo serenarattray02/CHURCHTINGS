@@ -66,7 +66,7 @@ with sync_playwright() as pw:
  p.evaluate("go('analytics')")
  assert p.evaluate("key==='account'")
  p.evaluate("fixture('admin');go('signals')")
- p.locator('#wsContent button').first.click()
+ p.locator('.signalPath g').first.click()
  assert 'QA' in p.locator('#wsContent').text_content()
  for route,table in [('inventory','equipment'),('articles','articles'),('debrief','debriefs'),('spotlight','spotlights'),('assets','assets')]:
   p.evaluate('k=>go(k)',route)
@@ -167,6 +167,51 @@ with sync_playwright() as pw:
   assert booth.evaluate('x=>x.scrollWidth<=x.clientWidth'),w
  p.keyboard.press('Escape')
  p.wait_for_function("location.hash==='#sunday'")
+ # Test the diagram with abstract labels, never with installed equipment.
+ p.evaluate("""()=>{fixture('member')
+ records.signals[0].nodes=[{name:'A',connection:'A → B'},{name:'B',connection:'A → B'},{name:'C'}]
+ go('signals')}""")
+ p.locator('.signalPath').wait_for()
+ assert p.locator('.signalPath path').count()==1
+ assert 'Connection unconfirmed' in p.locator('.signalPath').text_content()
+ p.locator('.signalPath g').first.focus()
+ p.keyboard.press('ArrowDown')
+ assert p.locator('.signalInfo h4').text_content()=='B'
+ p.evaluate("go('capacity')")
+ p.get_by_text('ATEM/Camera department access required.',exact=True).wait_for()
+ p.evaluate("fixture('admin');go('capacity')")
+ p.locator('.estimate').wait_for()
+ for field,value in zip(p.locator('#wsContent input').all(),['10','60','2','20','9']):
+  field.fill(value)
+ p.locator('.estimate').wait_for()
+ assert '10.8 GB' in p.locator('.estimate').text_content()
+ assert '50 whole minutes' in p.locator('.estimate').text_content()
+ p.locator('#wsContent input').nth(2).fill('1.5')
+ assert 'Estimated space' not in p.locator('.estimate').text_content()
+ phases=p.evaluate("""()=>{const div=document.createElement('div')
+ div.innerHTML=stationPhases(['Arrival','Go live','Complete shutdown','Service handoff'].map(label=>['',label,'']))
+ return [...div.querySelectorAll('.guidePhase')].map(x=>x.querySelectorAll('.stationRow').length)}""")
+ assert phases==[1,1,1,1]
+ p.evaluate("""()=>{fixture('member')
+ records.articles=[{id:'a1',title:'Test title',department:'Photography',category:'Camera Operations',solution:'Test answer',symptoms:'Test symptom',updated_at:'2026-01-01',screenshot_id:'f1'},
+ {id:'a2',title:'Restricted',department:'Perfect Sound',solution:'Not visible'}]
+ records.assets=[{department:'Photography',id:'f1',approved_at:'2026-01-01',name:'Test screenshot',path:'Photography/abc.png'}]
+ mcClient.storage.from=()=>({download:async()=>({data:await (await fetch('/camera.webp')).blob()})})
+ go('faq')}""")
+ p.locator('#wsContent summary').first.click()
+ assert 'Restricted' not in p.locator('#wsContent').text_content()
+ assert p.locator('#wsContent a[href="#lesson-5-0"]').count()>=1
+ p.get_by_text('Read the full answer',exact=True).click()
+ p.locator('.reader nav a').nth(1).click()
+ assert p.evaluate("document.activeElement.id==='articles/a1/solution'")
+ p.locator('.reader summary').click()
+ p.wait_for_function("document.querySelector('.reader img')?.naturalWidth>0")
+ p.emulate_media(media='print')
+ assert p.locator('.reader h2').is_visible() and not p.locator('main header').is_visible()
+ assert not p.locator('.reader nav').is_visible()
+ p.emulate_media(media='screen')
+ p.evaluate("go('articles/a2')")
+ p.get_by_text('Article unavailable for your departments.',exact=True).wait_for()
  print('errors',errors[:12])
  assert not errors
  p.wait_for_timeout(300);b.close()

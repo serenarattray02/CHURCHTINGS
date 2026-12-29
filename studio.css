@@ -90,3 +90,28 @@ body:has(dialog.booth[open]){overflow:hidden}
 .boothState{font-size:clamp(22px,2vw,40px);color:#fff}
 #page .booth p{color:#dedad8;font-size:clamp(16px,1.15vw,24px)}
 #page .booth .attention .boothState{color:#ffabad}
+
+/* Technical documentation uses the site's existing typefaces. */
+.guidePhase{margin:2rem 0;padding-top:.75rem;border-top:1px solid #484344}
+.signalLayout{display:grid;grid-template-columns:minmax(250px,360px) minmax(0,1fr);gap:clamp(1rem,3vw,3rem);align-items:start}
+.signalPath{display:block;width:100%;font-size:16px}
+.signalPath g{cursor:pointer}
+.signalPath rect{fill:#201e20;stroke:#857b7f;stroke-width:1.5}
+.signalPath g[aria-pressed=true] rect{fill:#612329;stroke:#ffadb1;stroke-width:2}
+.signalPath g:focus-visible rect{stroke:white;stroke-width:4}
+.signalInfo{background:linear-gradient(135deg,#302123,#171717);border-radius:14px;padding:1.3rem;line-height:1.65}
+.signalInfo h4{margin:0;font-size:1.35rem}
+.reader{max-width:72ch;line-height:1.75;margin:2rem auto}
+#page .reader p,#page .signalInfo p{font-size:clamp(1rem,1.15vw,1.2rem);color:#e9e5e3}
+.reader h3{margin-top:2rem;padding-top:1rem;border-top:1px solid #584f52;scroll-margin-top:6rem}
+.reader img{display:block;margin:1rem auto}
+#wsContent .estimate{display:block;white-space:pre-line;padding:1.25rem;background:#29191c;color:#ffdfde;border-left:4px solid #ff959a;font-size:1.2rem;line-height:1.7}
+@media(max-width:820px){.signalLayout{grid-template-columns:minmax(0,1fr)}.signalPath{max-width:340px;margin:auto}}
+@media print{
+ body:has(.reader) :is(aside,header,nav,button,footer,#bottom,#mobile,.studio-crumb,.row),
+ body:has(.reader)>:not(main),main:has(.reader)>:not(#page),#page:has(.reader)>:not(#wsContent),#wsContent:has(.reader)>:not(.reader){display:none!important}
+ body:has(.reader),body:has(.reader) main,#page:has(.reader),#wsContent:has(.reader),.reader{display:block!important;margin:0!important;padding:0!important;max-width:none!important;width:auto!important;overflow:visible!important;height:auto!important}
+ body:has(.reader),body:has(.reader) *{color:black!important;background:white!important;box-shadow:none!important;text-shadow:none!important}
+ .reader :is(h2,h3){break-after:avoid}
+ .reader img{break-inside:avoid;max-height:80vh;object-fit:contain}
+}
