@@ -23,7 +23,7 @@ with sync_playwright() as pw:
  const lib=[{content_key:'library-4',department:'Photography',payload:{courses:{5:{name:'QA',units:[['Unit','Description','Answer','Exercise']]}},stations:{},issues:{}}}];
  installLibrary(mcShared?lib:[]);
  const data=window.records={profiles:[user],department_content:lib,leadership_scope:[{department:'Photography'}],announcements:[{body:'Test',featured:true,created_at:'2026-01-01'}],equipment:[{id:2,name:'QA',department:'Photography',status:'Operational'}],signals:[{department:'Photography',title:'QA',nodes:[{name:'Test',purpose:'QA'}]}],roster:[{service_date:'2099-01-01',department:'Photography',user_id:'u',attendance:'Present',response:'Confirmed'}]};
- mcClient={from(table){let result=data[table.slice(3)]??=[];const q={then(ok){ok({data:result})},upsert(body){return this.insert(body)},insert(body){result.push({...body,id:42,created_at:'2026-01-01',updated_at:'2026-01-01'});return q},update(body){Object.assign(result[0],body);return q},select(){return q},single(){return Promise.resolve({data:result[0]})},range(){return q},order(k){if(table==='mc_training'&&k==='id')throw Error('No training id');return q},limit(){return q},eq(){return q}};return q},rpc:async()=>({data:[user]}),storage:{from:()=>({download:async()=>({error:true}),upload:async()=>({data:{}})})},channel:()=>({on:()=>({subscribe:()=>1})}),removeChannel:()=>{}}
+ mcClient={from(table){let result=data[table.slice(3)]??=[];const q={then(ok){ok({data:result})},upsert(body){return this.insert(body)},insert(body){result.push({...body,id:42,created_at:'2026-01-01',updated_at:'2026-01-01'});return q},update(body){Object.assign(result[0],body);return q},select(){return q},single(){return Promise.resolve({data:result[0]})},not(){return q},range(){return q},order(k){if(table==='mc_training'&&k==='id')throw Error('No training id');return q},limit(){return q},eq(){return q}};return q},rpc:async()=>({data:[user]}),storage:{from:()=>({download:async()=>({error:true}),upload:async()=>({data:{}})})},channel:()=>({on:()=>({subscribe:()=>1})}),removeChannel:()=>{}}
  };
  window.go=k=>{history.replaceState(null,'','#'+k);render()}
  }""")
@@ -68,7 +68,7 @@ with sync_playwright() as pw:
  p.evaluate("fixture('admin');go('signals')")
  p.locator('.signalPath g').first.click()
  assert 'QA' in p.locator('#wsContent').text_content()
- for route,table in [('inventory','equipment'),('articles','articles'),('debrief','debriefs'),('spotlight','spotlights'),('assets','assets')]:
+ for route,table in [('inventory','equipment'),('articles','articles'),('debrief','debriefs'),('spotlight','spotlights')]:
   p.evaluate('k=>go(k)',route)
   f=p.locator('#wsContent form').first
   f.wait_for(state='attached')
@@ -87,14 +87,6 @@ with sync_playwright() as pw:
  p.evaluate("go('sunday')")
  p.locator('#wsContent select').first.select_option('Ready')
  assert p.evaluate("records.readiness[0].status==='Ready'")
- p.evaluate("go('assets')")
- p.locator('#wsContent details summary').first.click()
- p.locator('#wsContent form input[type=text]').first.fill('Invalid')
- p.locator('#wsContent input[type=file]').set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'Not an image'})
- p.locator('#wsContent form textarea').first.fill('Test instructions')
- p.get_by_role('button',name='Upload',exact=True).click()
- p.wait_for_timeout(100)
- assert 'do not match' in p.locator('#wsContent').text_content()
  p.evaluate("go('directory')")
  p.locator('#wsContent input[type=search]').fill('Missing')
  assert 'No matching records' in p.locator('#wsContent').text_content()
@@ -113,17 +105,6 @@ with sync_playwright() as pw:
  p.get_by_text('No matching records.',exact=True).wait_for()
  p.evaluate("go('workspace')")
  assert p.locator('.departmentFilms a').count()==1
- p.evaluate("go('culture')")
- p.get_by_text('No approved content yet.',exact=True).wait_for()
- assert not p.locator('#wsContent form').count()
- p.evaluate("fixture('admin');go('culture')")
- p.get_by_text('New culture draft',exact=True).click()
- p.locator('#wsContent input').fill('Values')
- p.locator('#wsContent textarea').fill('Test only')
- p.get_by_text('Save draft',exact=True).click()
- p.get_by_text('Draft · Values',exact=True).click()
- p.get_by_text('Approve and publish',exact=True).click()
- p.get_by_text('Approved · Values',exact=True).wait_for()
  p.evaluate("fixture('leader');go('quality')")
  scope=p.locator('#wsContent')
  scope.get_by_text('New quality review',exact=True).click()
@@ -144,6 +125,16 @@ with sync_playwright() as pw:
  scope.locator('textarea:visible').fill('Review copy')
  scope.get_by_text('Record revision',exact=True).click()
  assert p.evaluate("records.revisions[0].project_id===42")
+ assert p.evaluate("key==='studio'")
+ scope.get_by_text('Attach deliverable',exact=True).click()
+ scope.locator('input[type=file]').set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'Not an image'})
+ scope.locator('textarea:visible').fill('Test instructions')
+ scope.get_by_text('Approve and attach deliverable',exact=True).click()
+ scope.get_by_text('The file contents do not match the selected type.',exact=True).wait_for()
+ scope.locator('input[type=file]').set_input_files('icon-192.png')
+ scope.get_by_text('Approve and attach deliverable',exact=True).click()
+ scope.get_by_text('Reopen project',exact=True).wait_for()
+ assert p.evaluate("records.projects[0].deliverable===records.assets[0].id && !!records.assets[0].approved_at")
  p.evaluate("go('handover')")
  scope.get_by_text('New handover',exact=True).click()
  scope.locator('select').last.select_option('u')
@@ -155,8 +146,6 @@ with sync_playwright() as pw:
  scope.locator('textarea:visible').fill('Follow-up complete')
  scope.get_by_text('Mark resolved',exact=True).click()
  scope.get_by_text('Resolved · Follow-up complete',exact=True).wait_for()
- p.evaluate("fixture('member');go('brand')")
- assert not scope.locator('form').count()
  p.evaluate("""()=>{fixture('admin');mcClient.rpc=async()=>({data:[{department:'Photography',status:'Ready',issues:1,pending:0,approved:2,waiting:1,updater:'Private Name'}]});go('booth')}""")
  booth=p.locator('dialog.booth')
  booth.get_by_text('Ready',exact=True).wait_for()
@@ -177,17 +166,6 @@ with sync_playwright() as pw:
  p.locator('.signalPath g').first.focus()
  p.keyboard.press('ArrowDown')
  assert p.locator('.signalInfo h4').text_content()=='B'
- p.evaluate("go('capacity')")
- p.get_by_text('ATEM/Camera department access required.',exact=True).wait_for()
- p.evaluate("fixture('admin');go('capacity')")
- p.locator('.estimate').wait_for()
- for field,value in zip(p.locator('#wsContent input').all(),['10','60','2','20','9']):
-  field.fill(value)
- p.locator('.estimate').wait_for()
- assert '10.8 GB' in p.locator('.estimate').text_content()
- assert '50 whole minutes' in p.locator('.estimate').text_content()
- p.locator('#wsContent input').nth(2).fill('1.5')
- assert 'Estimated space' not in p.locator('.estimate').text_content()
  phases=p.evaluate("""()=>{const div=document.createElement('div')
  div.innerHTML=stationPhases(['Arrival','Go live','Complete shutdown','Service handoff'].map(label=>['',label,'']))
  return [...div.querySelectorAll('.guidePhase')].map(x=>x.querySelectorAll('.stationRow').length)}""")
@@ -215,7 +193,7 @@ with sync_playwright() as pw:
  # Navigation and legacy route regression checks, with no network writes.
  for role in ['member','leader','admin']:
   p.evaluate("role=>fixture(role)",role)
-  for route in ['home','mydashboard','sunday','studio','resources','help','team','workspace','assets','brand','incidents','announcements','leadership','operationscenter']:
+  for route in ['home','mydashboard','sunday','studio','resources','help','team','workspace','incidents','announcements','leadership','operationscenter']:
    p.evaluate('k=>go(k)',route)
    p.wait_for_timeout(55)
    assert p.locator('#side a').count()==(8 if role=='member' else 9)
@@ -262,6 +240,15 @@ with sync_playwright() as pw:
  p.evaluate("go('incident')")
  assert 'Local incident test' in p.locator('#studioEntries').inner_text()
  assert not p.evaluate('records.incidents.length')
+ for role in ('anon','member','leader','admin'):
+  p.evaluate('r=>fixture(r)',role)
+  for route in ['brand','assets','culture','capacity']:
+   p.evaluate('k=>go(k)',route)
+   assert p.evaluate("k=>key==='home'&&!Object.hasOwn(index,k)&&!Object.hasOwn(Workspace.pages,k)",route)
+  for route in ['home','studio','academy','team','resources','faq','signals','saved']:
+   p.evaluate('k=>go(k)',route)
+   p.wait_for_timeout(60)
+   assert not p.locator('a:is([href="#brand"],[href="#assets"],[href="#culture"],[href="#capacity"])').count()
  print('errors',errors[:12])
  assert not errors
  p.wait_for_timeout(300);b.close()

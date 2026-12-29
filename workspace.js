@@ -2,13 +2,11 @@
 const Workspace=(()=>{
 const pages={
  quality:['Media Quality Control Center','sunday'],handover:['Production Handover','sunday'],
- booth:['Media Booth Display','sunday'],projects:['Creative Media Project Studio','studio'],brand:['Media Brand Library','studio'],
- culture:['Ministry Culture','team'],
- schedule:['My Service Schedule','sunday'],
+ booth:['Media Booth Display','sunday'], schedule:['My Service Schedule','sunday'],
  inventory:['Equipment Inventory','resources'],debrief:['Service Debriefs','sunday'],
- assets:['Media Asset Library','studio'],directory:['Team Directory','team'],
+ directory:['Team Directory','team'],
  analytics:['Administrator Analytics','leadership'],suggestions:['Suggestions','team'],
- spotlight:['Manage Spotlight','leadership'],signals:['Equipment Signal Flow Explorer','resources'],faq:['Department FAQs','help'],capacity:['ATEM Storage Calculator','resources'],articles:['Knowledge Base','help']
+ spotlight:['Manage Spotlight','leadership'],signals:['Equipment Signal Flow Explorer','resources'],faq:['Department FAQs','help'],articles:['Knowledge Base','help']
 }
 const admin=()=>mcShared?.role==='admin'&&!mcMemberPreview
 const manager=()=>admin()||mcShared?.role==='leader'
@@ -19,7 +17,6 @@ const para=(p,s)=>node(p,'p',s)
 const row=p=>node(p,'div',null,'row')
 function card(p,h){const x=node(p,'section',null,'panel unit');node(x,'h3',h);return x}
 function jump(p,k,label){const a=node(p,'a',label||pages[k]?.[0]||index[k]?.name,'btn');a.href='#'+k;return a}
-function menu(keys){return '<nav class="wsLinks" aria-label="Workspace">'+keys.filter(allowed).map(k=>link(k,pages[k][0])).join('')+'</nav>'}
 function field(p,label,type='text',value='',required=false){
  const l=node(p,'label',label,'wsField')
  const f=node(l,Array.isArray(type)?'select':type==='textarea'?'textarea':'input')
@@ -54,6 +51,7 @@ async function read(t,columns='*'){
  const rows=[]
  for(let offset=0;;offset+=500){
   let q=db(t).select(columns)
+  if(t==='publications')q=q.not('equipment_id','is',null)
   if(t==='readiness')q=q.order('service_date').order('service_type').order('department')
   else if(t==='training')q=q.order('user_id').order('lesson_id')
   else q=q.order(t==='department_content'?'content_key':'id')
@@ -86,8 +84,6 @@ function browse(p,items,filters,draw){
 const statuses=['Operational','Needs Inspection','Under Maintenance','Out of Service']
 const serviceTypes=['The eXperience Service','Ready@20','Special programs']
 const categories=['FreeShow','Projection and Displays','ATEM and Livestream','Camera Operations','PTZ Controllers','Audio and Sound','Lighting','Networking','Equipment Maintenance']
-const brandTypes=['Logos','Typography References','Templates','Graphics','Branding Guidelines','Presentation Templates','Social Media Templates','Service Graphics','Event Graphics','Announcement Slides','Lower Thirds','Scripture Graphics']
-const assetTypes=['Logos','Typography References','Templates','Graphics','Service Graphics','Announcement Slides','Lower Thirds','Scripture Graphics','Event Graphics','Social Media Templates','Photography','Video Resources','Branding Guidelines','Presentation Templates','Production Documents']
 async function context(){
  const id=mcShared.id
  const manage=admin()?mcDepartments:manager()?(await check(db('leadership_scope').select('department').eq('user_id',id))).map(x=>x.department):[]
@@ -98,20 +94,20 @@ const deptField=ds=>['department','Department',ds,true]
 const text=(k,l,req=false)=>[k,l,'textarea',req]
 function facts(p,r,spec){for(const [key,label] of spec)if(r[key]){const line=para(p,'');node(line,'strong',label+' · ');line.append(String(r[key]))}}
 function publications(p,rows,canEdit,asset){
- const fields=[['title','Title','text',true],text('body',asset?'Technical instructions':'Ministry culture and team values',true)]
+ const fields=[['title','Title','text',true],text('body','Technical instructions',true)]
  function draft(parent,values={}){
-  const target=asset?{equipment_id:asset.id,department:asset.department}:{}
+  const target={equipment_id:asset.id,department:asset.department}
   form(parent,'Save draft',fields,b=>write('publications',{...target,...b}),values)
  }
  const published=newest(rows.filter(x=>x.approved_at),'approved_at')
- const current=asset?published:published.slice(0,1)
+ const current=published
  empty(p,current,'No approved content yet.')
  for(const doc of current){
   const section=card(p,doc.title)
   node(section,'p',doc.body,'preserveLines')
  }
  if(!canEdit)return
- draft(details(p,asset?'New technical document':'New culture draft'))
+ draft(details(p,'New technical document'))
  for(const doc of newest(rows)){
   const box=details(p,(doc.approved_at?'Approved':'Draft')+' · '+doc.title)
   node(box,'p',doc.body,'preserveLines')
@@ -125,11 +121,6 @@ function publications(p,rows,canEdit,asset){
    if(confirm('Discard this draft?')){await remove('publications',doc.id);render(false)}
   })
  }
-}
-async function culture(p){
- const docs=(await read('publications')).filter(d=>d.equipment_id==null)
- publications(p,docs,admin())
- jump(p,'academy','Continue to training')
 }
 function preventive(p,r,plans,runs,people,id,lead){
  const tasks=plans.filter(x=>x.equipment_id===r.id)
@@ -236,22 +227,19 @@ async function libraryArticles(view){
  })
  return items.filter(r=>view.includes(r.department))
 }
-function articleEditor(parent,manage,images,r){
- const spec=[deptField(ordered(manage)),['category','Category',categories],['title','Title','text',true],...articleFields,['screenshot_id','Approved screenshot',[]]]
- const f=form(parent,r?'Save article':'Publish article',spec,b=>write('articles',b,r?.id),r)
- function options(){
-  f.screenshot_id.replaceChildren(new Option('No screenshot',''))
-  for(const a of images.filter(a=>a.department===f.department.value))
-   f.screenshot_id.add(new Option(a.name,a.id,false,r?.screenshot_id===a.id))
+function articleEditor(parent,manage,r){
+ const spec=[deptField(ordered(manage)),['category','Category',categories],['title','Title','text',true],...articleFields]
+ form(parent,r?'Save article':'Publish article',spec,b=>write('articles',r&&b.department!==r.department?{...b,screenshot_id:null}:b,r?.id),r)
+ if(r){
+  attachFile(parent,r,'articles')
+  if(r.screenshot_id)change(parent,'Detach screenshot','articles',r,{screenshot_id:null})
  }
- f.department.onchange=options
- options()
 }
 function focusHeading(el){
  el.focus({preventScroll:true})
  el.scrollIntoView({block:'start'})
 }
-function readingPage(p,r,images,manage){
+function readingPage(p,r,shot,manage){
  const doc=node(p,'article',null,'reader')
  const base='articles/'+articleKey(r)
  const title=node(doc,'h2',r.title)
@@ -274,7 +262,6 @@ function readingPage(p,r,images,manage){
   heading(key,label)
   node(content,'p',String(r[key]),'preserveLines')
  }
- const shot=images.find(x=>x.department===r.department&&x.id===r.screenshot_id)
  if(shot){
   heading('image','Screenshot')
   const frame=details(content,'Expand screenshot · '+shot.name)
@@ -290,22 +277,21 @@ function readingPage(p,r,images,manage){
  const bar=row(doc)
  mcAction(bar,'Print article',()=>window.print())
  if(r.route)jump(bar,r.route,'Open troubleshooting guide')
- if(!r.route&&manage.includes(r.department))articleEditor(details(p,'Edit article'),manage,images,r)
+ if(!r.route&&manage.includes(r.department))articleEditor(details(p,'Edit article'),manage,r)
  const section=location.hash.slice(1)
  focusHeading(section.startsWith(base+'/')&&document.getElementById(section)||title)
 }
 async function articles(p,{manage,view}){
- const [items,assets]=await Promise.all([libraryArticles(view),read('assets')])
- const images=assets.filter(a=>a.approved_at&&view.includes(a.department)&&/\.(png|jpg|webp)$/i.test(a.path))
+ const items=await libraryArticles(view)
  const target=location.hash.split('/')[1]
  if(target){
   jump(p,'articles','All articles')
   const item=items.find(r=>articleKey(r)===target)
   if(!item)return para(p,'Article unavailable for your departments.')
-  return readingPage(p,item,images,manage)
+  return readingPage(p,item,await attachment(item.screenshot_id,item.department),manage)
  }
  if(mcAllowed('Project Projection'))jump(p,'freeshow')
- if(manage.length)articleEditor(details(p,'Add article'),manage,images)
+ if(manage.length)articleEditor(details(p,'Add article'),manage)
  browse(p,items,[deptFilter(ordered(view)),['Category','category',categories]],(list,r)=>{
   const c=details(list,r.title+' · '+r.category)
   jump(c,'articles/'+articleKey(r),'Reading mode')
@@ -313,7 +299,7 @@ async function articles(p,{manage,view}){
   if(r.route)jump(c,r.route,'Open guide')
   else{
    para(c,'Updated '+r.updated_at.slice(0,10))
-   if(manage.includes(r.department))articleEditor(details(c,'Edit article'),manage,images,r)
+   if(manage.includes(r.department))articleEditor(details(c,'Edit article'),manage,r)
   }
  })
 }
@@ -346,7 +332,6 @@ async function faq(p,{view}){
    const q=details(box,'What should I do before and after service?')
    for(const k of stationsForTeam)jump(q,k,stations[k].name)
   }
-  if(d==='ATEM/Camera')jump(box,'capacity','How much recording space will I need?')
   if(!questions.length)para(box,'No troubleshooting articles published yet.')
  }
 }
@@ -415,40 +400,6 @@ async function signals(p,{view}){
   if(!docs.querySelector('a'))para(docs,'No linked guides available.')
  }
 }
-function capacity(p,{view}){
- if(!view.includes('ATEM/Camera'))return para(p,'ATEM/Camera department access required.')
- const c=card(p,'Recording capacity estimate')
- para(c,'Enter your own recording settings. Count every recorded stream, including program if recorded separately. Use the average bitrate per stream.')
- const inputs=row(c)
- function numeric(label,min,max,step='any'){
-  const f=field(inputs,label,'number','',true)
-  Object.assign(f,{min,max,step});return f
- }
- const rate=numeric('Bitrate per feed · Mb/s',0.001,1000000)
- const duration=numeric('Recording duration · minutes',0.01,1000000)
- const count=numeric('Recorded feeds',1,1000,1)
- const allowance=numeric('Extra storage allowance · %',0,1000)
- const disk=numeric('Available space · GB (optional)',0,1e12)
- disk.required=false
- const out=node(c,'output',null,'estimate')
- out.setAttribute('aria-live','polite')
- const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:3})
- const gb=n=>n>0&&n<0.001?'<0.001':fmt(n)
- function calculate(){
-  if(![rate,duration,count,allowance,disk].every(f=>f.validity.valid)){
-   out.textContent='Enter positive bitrate, minutes and whole feeds. Use 0 or more for extra space and allowance.';return
-  }
-  const mbps=rate.valueAsNumber*count.valueAsNumber
-  const perMinute=mbps*60/8000*(1+allowance.valueAsNumber/100)
-  const total=perMinute*duration.valueAsNumber
-  const minutes=Number((disk.valueAsNumber/perMinute).toPrecision(14))
-  out.textContent='Estimated space · '+gb(total)+' GB with allowance\nCombined recording rate · '+gb(mbps/8)+' MB/s'
-  if(disk.value!=='')out.textContent+='\nEstimated capacity · '+fmt(Math.floor(minutes))+' whole minutes · '+(duration.valueAsNumber<=minutes?'Fits estimate':'Short by '+gb(total-disk.valueAsNumber)+' GB')
- }
- inputs.oninput=calculate;calculate()
- para(c,'Decimal GB = Mb/s × feeds × seconds ÷ 8,000, plus the selected percentage. Variable bitrate, audio and file overhead can change actual usage.')
- para(c,'This estimate cannot verify ISO support, simultaneous feed limits, codec settings or sustained drive write speed. Check your model and approved media specifications before recording.')
-}
 let urls=[],channel,interval,epoch=0
 function cleanup(){
  epoch++;clearInterval(interval)
@@ -486,7 +437,7 @@ async function upload(file,bucket,folder=''){
 async function withFile(table,bucket,b,folder){
  const file=b.file;delete b.file
  const path=file?await upload(file,bucket,folder):null
- try{await write(table,{...b,[table==='assets'?'path':'photo']:path})}
+ try{await write(table,{...b,photo:path})}
  catch(e){if(path)await mcClient.storage.from(bucket).remove([path]);throw e}
 }
 function erase(p,table,bucket,r){
@@ -498,17 +449,38 @@ function erase(p,table,bucket,r){
   render(false)
  })
 }
-async function assets(p,{manage,view},brandOnly=false){
- const types=brandOnly?brandTypes:assetTypes
- if(manage.length)para(p,'Uploads remain private to leadership until approved. Editing usage instructions withdraws approval.')
- if(manage.length){
-  const f=form(details(p,'Upload asset'),'Upload',[deptField(ordered(manage)),['name','Asset name','text',true],['category','Category',types],['version','Version'],text('description','Usage instructions',true),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
-  f.file.accept=Object.keys(mime).join(',')
- }
- const files=(await read('assets')).filter(r=>view.includes(r.department)&&(manage.includes(r.department)||r.approved_at)&&(!brandOnly||brandTypes.includes(r.category)))
- browse(p,newest(files),[deptFilter(ordered(view)),['Category','category',types]],(list,r)=>assetCard(list,r,manage))
+// A private file can be opened only in the context of its parent record here.
+async function attachment(id,department){
+ if(!id)return null
+ const files=await check(db('assets').select('id,name,department,path,description,created_at,category,version,approved_at').eq('id',id).eq('department',department).limit(1))
+ return files.find(a=>a.id===id&&a.department===department&&a.approved_at)
 }
-function assetCard(list,r,manage){
+function attachFile(parent,record,table){
+ const image=table==='articles',label=image?'screenshot':'deliverable'
+ const box=details(parent,'Attach '+label)
+ para(box,'Approving this file allows authorized department members to access it.')
+ const inputs=form(box,'Approve and attach '+label,[
+  ['file',image?'PNG, JPG or WebP':'Image, MP4, PDF or PPTX','file',true],
+  text('description',image?'Screenshot description':'Usage instructions',true)
+ ],async({file,description})=>{
+  if(image&&!file.type.startsWith('image/'))throw Error('Select an image.')
+  const department=record.department
+  const path=await upload(file,'mc-assets',department.replace('/','_')+'/')
+  let saved
+  try{
+   saved=await write('assets',{department,path,name:file.name,description,category:image?'Article screenshot':'Project deliverable'})
+   await write('assets',{approved_at:approved()},saved.id)
+   await write(table,{[image?'screenshot_id':'deliverable']:saved.id},record.id)
+  }catch(error){
+   // Only clean up this attempt. A concurrent link may already reference the file.
+   if(saved)await remove('assets',saved.id)
+   await mcClient.storage.from('mc-assets').remove([path])
+   throw error
+  }
+ })
+ inputs.file.accept=Object.keys(mime).filter(t=>!image||t.startsWith('image/')).join(',')
+}
+function deliverableCard(list,r){
   const c=card(list,r.name);para(c,[r.department,r.category,r.version,r.created_at.slice(0,10)].filter(Boolean).join(' · '));if(r.description)para(c,r.description)
   const ext=r.path.split('.').pop(),bar=row(c)
   if(['png','jpg','webp','mp4'].includes(ext))mcAction(bar,'Preview',()=>{if(!c.querySelector('img,video'))return preview(c,'mc-assets',r.path,r.name,ext==='mp4')})
@@ -517,12 +489,6 @@ function assetCard(list,r,manage){
    if(!c.isConnected)return
    const a=document.createElement('a');a.download=r.name+'.'+ext;a.href=localURL(file);a.click()
   })
-  para(c,r.approved_at?'Approved':'Awaiting approval')
-  if(manage.includes(r.department)){
-   form(details(c,'Edit usage instructions'),'Save instructions',[text('description','Usage instructions',true)],b=>write('assets',b,r.id),r)
-   release(bar,'assets',r)
-   erase(bar,'assets','mc-assets',r)
-  }
 }
 async function spotlight(p){
  const f=form(p,'Publish recognition',[['name','Member name','text',true],deptField(mcDepartments),['achievement','Contribution','text',true],['recognition_date','Recognition date','date',true],text('description','Short description'),['file','Approved photo up to 5 MB','file'],['consent','I have permission to publish this name, contribution and any photo on the public homepage.','checkbox',true]],b=>withFile('spotlights','mc-spotlight',b,''),{recognition_date:today()})
@@ -827,7 +793,7 @@ async function projects(p,{manage,view,id}){
  const creative=['Graphic Design','Photography','Social Media']
  const leads=creative.filter(d=>manage.includes(d))
  if(!creative.some(d=>view.includes(d)))return para(p,'Creative department access required.')
- const [jobs,people,files,notes]=await Promise.all([read('projects'),leads.length?read('profiles'):[],read('assets'),read('revisions')])
+ const [jobs,people,notes]=await Promise.all([read('projects'),leads.length?read('profiles'):[],read('revisions')])
  const spec=d=>[text('brief','Creative brief',true),['assignee','Assigned creative',operatorOptions(people,d),true],['deadline','Deadline · New York','date',true]]
  if(leads.length){
   const f=form(details(p,'New project'),'Assign project',[deptField(leads),['title','Project title','text',true],...spec(leads[0])],b=>write('projects',b))
@@ -839,16 +805,14 @@ async function projects(p,{manage,view,id}){
   const lead=leads.includes(r.department),c=card(p,r.title)
   para(c,[r.department,r.assignee===id?'Assigned to you':person(people.find(m=>m.id===r.assignee)),'Due '+r.deadline,r.approved_at?'Approved':'In progress'].join(' · '))
   node(c,'p',r.brief,'preserveLines')
-  const choices=files.filter(a=>a.department===r.department&&a.approved_at)
   if(r.deliverable){
-   const file=choices.find(a=>a.id===r.deliverable)
-   if(file)assetCard(c,file,[])
+   const file=await attachment(r.deliverable,r.department)
+   if(file)deliverableCard(c,file)
    if(lead)change(c,'Reopen project','projects',r,{deliverable:null})
   }else{
    if(lead){
     form(details(c,'Edit assignment'),'Save assignment',spec(r.department),b=>write('projects',b,r.id),r)
-    if(choices.length)form(details(c,'Final deliverable'),'Approve deliverable',[['deliverable','Approved department asset',[['Select file',''],...choices.map(a=>[[a.name,a.version].filter(Boolean).join(' · '),a.id])],true]],b=>write('projects',b,r.id))
-    else para(c,'Upload and approve a file in the asset library to finish this project.')
+    attachFile(c,r,'projects')
    }
    form(details(c,'Add revision'),'Record revision',[text('body','Version, changes or feedback',true)],b=>write('revisions',{...b,project_id:r.id}))
   }
@@ -919,7 +883,7 @@ async function booth(p){
  interval=setInterval(refresh,30000)
  await refresh()
 }
-const handlers={faq,capacity,quality,handover,booth,projects,brand:(p,ctx)=>assets(p,ctx,true),culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+const handlers={faq,quality,handover,booth,studio:projects,schedule:schedulePage,directory,inventory,articles,signals,debrief,spotlight,suggestions,analytics}
 async function mount(k){
  const p=document.getElementById('wsContent')
  if(!p||!mcClient)return
@@ -934,14 +898,5 @@ async function mount(k){
   if(load)await load(p,ctx)
  }catch(e){if(p.isConnected){const error=para(p,'Unable to load this section. '+e.message);error.role='alert'}}
 }
-async function onboarding(parent){
- const panel=details(parent,'Ministry culture and team values')
- try{
-  const docs=await check(db('publications').select('title,body').is('equipment_id',null).not('approved_at','is',null).order('approved_at',{ascending:false}).limit(1))
-  if(!docs.length){panel.remove();return}
-  node(panel,'strong',docs[0].title)
-  node(panel,'p',docs[0].body,'preserveLines')
- }catch{panel.remove()}
-}
-return {onboarding,pages,menu,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
+return {pages,allowed,mount,cleanup,admin,root:'<div id="wsContent"></div>'}
 })()

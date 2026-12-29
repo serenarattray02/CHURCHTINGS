@@ -56,3 +56,11 @@ Client-only update. No schema, role, storage or data migration. Publish the HTML
 - Media Academy owns the lesson lists. Department workspaces keep links to the applicable Academy teams and station guides. On phones use the Sections button below the page title.
 
 Run python tests/browser.py for navigation, role and local storage checks. The test suite uses simulated sessions. Test actual account roles and old bookmarks before release.
+
+## Retiring four website sections • review build based on 2e5e8a2
+
+This update supersedes earlier navigation and publishing instructions. It removes both standalone library pages, Ministry Culture and the ATEM calculator from the client. Former links resolve to Home. Onboarding continues to Academy after the department request unless completing an invitation. Creative Studio opens projects directly, including for previous project bookmarks.
+
+No migration or data purge is included. Existing records, storage policies and equipment documentation remain in place. Leaders can approve and attach a deliverable inside a project or a screenshot when editing an existing article. These files retain department-wide approved-file access under the existing storage rules. The client no longer lists all files. Archived records remain subject to existing backend access rules.
+
+Test signed-in uploads in staging. The automated browser suite uses mocked storage. After release approval, publish the client files with worker cache v12. Close old tabs to pick up the update.
