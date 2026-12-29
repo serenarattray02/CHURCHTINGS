@@ -2,13 +2,13 @@
 const Workspace=(()=>{
 const pages={
  quality:['Media Quality Control Center','sunday'],handover:['Production Handover','sunday'],
- booth:['Media Booth Display','sunday'],projects:['Creative Media Project Studio','team'],brand:['Media Brand Library','resources'],
+ booth:['Media Booth Display','sunday'],projects:['Creative Media Project Studio','studio'],brand:['Media Brand Library','studio'],
  culture:['Ministry Culture','team'],
  schedule:['My Service Schedule','sunday'],
- inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
- assets:['Media Asset Library','resources'],directory:['Team Directory','team'],
- analytics:['Administrator Analytics','sunday'],suggestions:['Suggestions','team'],
- spotlight:['Manage Spotlight','team'],signals:['Equipment Signal Flow Explorer','resources'],faq:['Department FAQs','help'],capacity:['ATEM Storage Calculator','resources'],articles:['Knowledge Base','help']
+ inventory:['Equipment Inventory','resources'],debrief:['Service Debriefs','sunday'],
+ assets:['Media Asset Library','studio'],directory:['Team Directory','team'],
+ analytics:['Administrator Analytics','leadership'],suggestions:['Suggestions','team'],
+ spotlight:['Manage Spotlight','leadership'],signals:['Equipment Signal Flow Explorer','resources'],faq:['Department FAQs','help'],capacity:['ATEM Storage Calculator','resources'],articles:['Knowledge Base','help']
 }
 const admin=()=>mcShared?.role==='admin'&&!mcMemberPreview
 const manager=()=>admin()||mcShared?.role==='leader'
@@ -91,7 +91,7 @@ const assetTypes=['Logos','Typography References','Templates','Graphics','Servic
 async function context(){
  const id=mcShared.id
  const manage=admin()?mcDepartments:manager()?(await check(db('leadership_scope').select('department').eq('user_id',id))).map(x=>x.department):[]
- return {id,manage,view:uniq([...mcDepartments.filter(mcAllowed),...manage])}
+ return {id,manage:ordered(manage),view:ordered(uniq([...mcDepartments.filter(mcAllowed),...manage]))}
 }
 const deptFilter=view=>['Department','department',view]
 const deptField=ds=>['department','Department',ds,true]
@@ -304,8 +304,6 @@ async function articles(p,{manage,view}){
   if(!item)return para(p,'Article unavailable for your departments.')
   return readingPage(p,item,images,manage)
  }
- jump(p,'help','Existing troubleshooting guides')
- jump(p,'faq')
  if(mcAllowed('Project Projection'))jump(p,'freeshow')
  if(manage.length)articleEditor(details(p,'Add article'),manage,images)
  browse(p,items,[deptFilter(ordered(view)),['Category','category',categories]],(list,r)=>{
@@ -415,7 +413,6 @@ async function signals(p,{view}){
   for(const item of items.filter(x=>x.department===r.department))jump(docs,'articles/'+articleKey(item),item.title)
   for(const k of stationKeys.filter(k=>stationDepartments[k]===r.department&&mcRouteAllowed(k)))jump(docs,k,stations[k].name)
   if(!docs.querySelector('a'))para(docs,'No linked guides available.')
-  if(r.department==='ATEM/Camera')jump(c,'capacity')
  }
 }
 function capacity(p,{view}){
@@ -451,7 +448,6 @@ function capacity(p,{view}){
  inputs.oninput=calculate;calculate()
  para(c,'Decimal GB = Mb/s × feeds × seconds ÷ 8,000, plus the selected percentage. Variable bitrate, audio and file overhead can change actual usage.')
  para(c,'This estimate cannot verify ISO support, simultaneous feed limits, codec settings or sustained drive write speed. Check your model and approved media specifications before recording.')
- jump(c,'signals')
 }
 let urls=[],channel,interval,epoch=0
 function cleanup(){
@@ -504,7 +500,6 @@ function erase(p,table,bucket,r){
 }
 async function assets(p,{manage,view},brandOnly=false){
  const types=brandOnly?brandTypes:assetTypes
- jump(p,brandOnly?'assets':'brand')
  if(manage.length)para(p,'Uploads remain private to leadership until approved. Editing usage instructions withdraws approval.')
  if(manage.length){
   const f=form(details(p,'Upload asset'),'Upload',[deptField(ordered(manage)),['name','Asset name','text',true],['category','Category',types],['version','Version'],text('description','Usage instructions',true),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
@@ -544,7 +539,7 @@ async function home(p){
   if(r.photo)preview(spot,'mc-spotlight',r.photo,r.name)
   node(spot,'h4',r.name+' · '+r.department);para(spot,r.achievement+' · '+r.recognition_date);if(r.description)para(spot,r.description)
  }
- if(!mcShared){jump(news,'account','Sign in for team announcements');return}
+ if(!mcShared){para(news,'Sign in to see team announcements.');return}
  const newsItems=await check(db('announcements').select('body').eq('featured',true).order('created_at',{ascending:false}).limit(3))
  empty(news,newsItems,'No featured announcements.');newsItems.forEach(a=>para(news,a.body))
 }
@@ -560,7 +555,7 @@ async function command(p,ctx){
  empty(issues,open,'No open reports visible.');open.forEach(a=>para(issues,a.department+' · '+a.body))
  const items=gear.filter(byDept);empty(equipment,items);items.forEach(a=>para(equipment,a.name+' · '+a.status))
  jump(equipment,'inventory','Inventory & issue reporting')
- jump(issues,'articles','Emergency fallbacks');jump(issues,'help','Troubleshooting')
+ jump(issues,'incidents','Report or review incidents');jump(issues,'help','Troubleshooting')
  const service=$('service')
  let sequence=0
  async function refresh(){
@@ -593,15 +588,8 @@ async function command(p,ctx){
   for(const a of jobs){
    const line=node(assign,'div',null,'wsLine')
    para(line,[a.event_name,a.department,person(people.find(m=>m.id===a.user_id)),a.response,a.attendance,a.checked_in_at?'Checked in':null].filter(Boolean).join(' · '))
-   const bar=row(line)
-   const save=async req=>{await check(req);Object.assign(a,(await check(db('roster').select('*').eq('id',a.id).single())));draw()}
-   if(a.user_id===id)for(const answer of ['Confirmed','Unavailable'])mcAction(bar,answer,()=>save(mcClient.rpc('mc_respond_roster',{assignment_id:a.id,answer})))
-   if(manage.includes(a.department)){
-    const att=field(bar,'Attendance',['Not Recorded','Present','Late','Absent'],a.attendance)
-    mcAction(bar,'Save',()=>save(db('roster').update({attendance:att.value}).eq('id',a.id)))
-   }
   }
-  jump(assign,'operationscenter','Manage roster');safeRefresh()
+  safeRefresh()
  }
  day.onchange=draw;service.addEventListener('change',safeRefresh);draw()
  channel=mcClient.channel('service-'+epoch).on('postgres_changes',{event:'*',schema:'public',table:'mc_readiness'},safeRefresh).subscribe()
@@ -622,7 +610,7 @@ function metrics(p,data){
 }
 function attendance(rows){const known=rows.filter(r=>['Present','Late','Absent'].includes(r.attendance));return percent(known.filter(x=>x.attendance!=='Absent').length,known.length)}
 async function dashboard(p,{id,manage,view}){
- const [roster,news,gear,incidents,tasks]=await Promise.all(['roster','announcements','equipment','incidents','debriefs'].map(t=>read(t)))
+ const [roster,news,gear,tasks]=await Promise.all(['roster','announcements','equipment','debriefs'].map(t=>read(t)))
  const jobs=roster.filter(a=>a.service_date>=today()).sort((a,b)=>a.service_date.localeCompare(b.service_date))
  const grid=node(p,'div',null,'wsGrid')
  const next=card(grid,'Next Sunday Service');para(next,nextService()+' · 9:15 AM arrival · 10:30 AM ET service')
@@ -643,10 +631,16 @@ async function dashboard(p,{id,manage,view}){
  jump(todo,'debrief')
  const updates=card(grid,'Recent Announcements');empty(updates,news)
  newest(news).slice(0,4).forEach(x=>para(updates,x.body))
- const inv=card(grid,'Equipment Readiness'),items=gear.filter(x=>view.includes(x.department));empty(inv,items)
- items.forEach(x=>para(inv,[x.department,x.name,x.status].join(' · ')));jump(inv,'inventory')
+ const inv=card(grid,'Equipment Readiness'),items=gear.filter(x=>view.includes(x.department))
+ if(items.length)para(inv,items.filter(x=>x.status==='Operational').length+' of '+items.length+' operational')
+ else para(inv,'No equipment records.')
+ jump(inv,'inventory')
+ jump(updates,'announcements','All announcements')
+}
+async function leadershipOverview(p,{manage}){
  if(!manager())return
- const [people,requests,ready]=await Promise.all(['profiles','department_requests','readiness'].map(t=>read(t)))
+ const [people,requests,ready,roster,gear,incidents]=await Promise.all(['profiles','department_requests','readiness','roster','equipment','incidents'].map(t=>read(t)))
+ const jobs=roster.filter(a=>a.service_date>=today()).sort((a,b)=>a.service_date.localeCompare(b.service_date))
  const scoped=r=>manage.includes(r.department),members=people.filter(m=>!m.removed_at&&(admin()||departments(m).some(d=>manage.includes(d))))
  const h=card(p,admin()?'Administrator Overview':'Leadership Overview')
  const stats={'Members':members.length,'Pending requests':requests.filter(r=>scoped(r)&&r.status==='Pending').length,'Upcoming assignments':jobs.filter(scoped).length,'Attendance':attendance(roster.filter(scoped)),'Equipment needing attention':gear.filter(r=>scoped(r)&&r.status!=='Operational').length,'Open incidents':incidents.filter(r=>scoped(r)&&!r.resolved).length}
@@ -661,7 +655,7 @@ async function dashboard(p,{id,manage,view}){
  }
  jobs.filter(scoped).slice(0,8).forEach(x=>para(h,x.service_date+' · '+person(members.find(m=>m.id===x.user_id))+' · '+x.department+' · '+x.response))
  incidents.filter(x=>scoped(x)&&!x.resolved).forEach(x=>para(h,x.department+' · '+x.body))
- jump(h,'operationscenter','Manage operations')
+ jump(h,'operationscenter','Roster & attendance');jump(h,'incidents','Shared incidents');jump(h,'announcements','Announcements');jump(h,'milestones','Training readiness')
 }
 function csv(rows){
  const safe=v=>{let s=String(v);if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
@@ -718,6 +712,7 @@ async function schedulePage(p,{id,view,manage}){
  const summary=a=>[a.service_date,a.event_name,a.department].join(' · ')
  const localTime=value=>new Date(value).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET'
  async function save(req){await check(req);if(p.isConnected)render(false)}
+ jump(p,'planner','Personal planner · this device only')
  const mine=card(p,'My Service Roster')
  para(mine,'Confirm your assignments here. Check in on the day you serve, using New York time. Your lead records official attendance.')
  const jobs=roster.filter(own).sort(byDate)
@@ -770,10 +765,6 @@ async function schedulePage(p,{id,view,manage}){
   mcAction(buttons,'Withdraw',async()=>{await remove('availability',a.id);render(false)})
  }
  if(manage.length){
-  const service=card(p,'Upcoming team assignments')
-  const assignments=roster.filter(a=>upcoming(a)&&manage.includes(a.department)).sort(byDate)
-  empty(service,assignments,'No upcoming team assignments.')
-  for(const job of assignments)para(service,summary(job)+' · '+person(profiles.find(m=>m.id===job.user_id))+' · '+job.response)
   const team=card(p,'Team Availability')
   const entries=pending.filter(a=>manage.includes(a.department))
   empty(team,entries,'No outstanding availability submissions.')
@@ -784,7 +775,7 @@ async function schedulePage(p,{id,view,manage}){
    if(a.availability==='Available'&&member&&active(member)&&departments(member).includes(a.department))
     mcAction(line,'Assign to roster',()=>save(db('roster').insert({user_id:a.user_id,service_date:a.service_date,event_name:a.event_name,department:a.department})))
   }
-  jump(team,'operationscenter','Manage roster & attendance')
+
  }
 }
 const ordered=ds=>[...ds].sort((a,b)=>a.localeCompare(b))
@@ -842,7 +833,6 @@ async function projects(p,{manage,view,id}){
   const f=form(details(p,'New project'),'Assign project',[deptField(leads),['title','Project title','text',true],...spec(leads[0])],b=>write('projects',b))
   bindOperator(f,people,'assignee')
  }
- jump(p,'assets','Media Asset Library')
  const visible=jobs.filter(r=>view.includes(r.department)&&(leads.includes(r.department)||r.assignee===id))
  empty(p,visible,'No projects assigned.')
  for(const r of visible.sort((a,b)=>a.deadline.localeCompare(b.deadline))){
@@ -936,11 +926,11 @@ async function mount(k){
  const gen=epoch
  try{
   if(k==='home')return await home(p)
-  if(!mcShared||!['mydashboard','sunday'].includes(k)&&!Object.hasOwn(handlers,k))return
+  if(!mcShared||!['mydashboard','sunday','leadership'].includes(k)&&!Object.hasOwn(handlers,k))return
   if(k==='booth')return await booth(p)
   const ctx=await context()
   if(gen!==epoch||!p.isConnected)return
-  const view=Object.hasOwn(handlers,k)?handlers[k]:null;const load=view||(k==='sunday'?command:k==='mydashboard'?dashboard:null)
+  const view=Object.hasOwn(handlers,k)?handlers[k]:null;const load=view||(k==='sunday'?command:k==='mydashboard'?dashboard:k==='leadership'?leadershipOverview:null)
   if(load)await load(p,ctx)
  }catch(e){if(p.isConnected){const error=para(p,'Unable to load this section. '+e.message);error.role='alert'}}
 }

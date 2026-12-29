@@ -44,3 +44,15 @@ After the production workspaces migration, apply supabase/migrations/20261226000
 - Department FAQs use visible articles, service guides and training objectives. They do not infer question frequency from member data.
 
 Run node tests/operations.mjs for the isolated SQL suite (including tests/articles.sql), python tests/browser.py for mocked browser flows and node tests/invitations.mjs for invitation checks. Real file delivery, screen reader behavior and hard-copy output require staging checks. Never run fixture scripts against shared databases.
+
+## Navigation cleanup • review build based on 87a2fbb
+
+Client-only update. No schema, role, storage or data migration. Publish the HTML, workspace script, CSS and v11 service worker together after approval. Close old tabs to activate the worker. For rollback restore the preceding client with a new worker cache version.
+
+- Sunday Operations contains the service-day summary and guides. Respond and check in under My schedule. Authorized leaders assign volunteers and record attendance under Roster & attendance. The old operationscenter link takes members to My schedule and leaders to the roster.
+- My Dashboard shows personal work and summary cards. Leadership Center houses oversight, department requests, member management and administrator-only access controls. Announcements now live in Our Team. Leaders keep their existing department permissions.
+- Creative Studio links projects and the asset library, including its Brand library section. Technical Resources includes equipment, signal flow, storage estimates and manuals. The old tech URL resolves to Resources.
+- Help & Support groups troubleshooting, articles, FAQs and shared incidents. Local notes remain browser-only. The original incident and planner keys and URLs remain available. No entries are automatically shared.
+- Media Academy owns the lesson lists. Department workspaces keep links to the applicable Academy teams and station guides. On phones use the Sections button below the page title.
+
+Run python tests/browser.py for navigation, role and local storage checks. The test suite uses simulated sessions. Test actual account roles and old bookmarks before release.

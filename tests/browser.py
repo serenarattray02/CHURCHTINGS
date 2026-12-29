@@ -212,6 +212,56 @@ with sync_playwright() as pw:
  p.emulate_media(media='screen')
  p.evaluate("go('articles/a2')")
  p.get_by_text('Article unavailable for your departments.',exact=True).wait_for()
+ # Navigation and legacy route regression checks, with no network writes.
+ for role in ['member','leader','admin']:
+  p.evaluate("role=>fixture(role)",role)
+  for route in ['home','mydashboard','sunday','studio','resources','help','team','workspace','assets','brand','incidents','announcements','leadership','operationscenter']:
+   p.evaluate('k=>go(k)',route)
+   p.wait_for_timeout(55)
+   assert p.locator('#side a').count()==(8 if role=='member' else 9)
+   if role=='member' and route in ['leadership','operationscenter']:
+    assert p.evaluate("key")==('account' if route=='leadership' else 'schedule')
+    continue
+   assert p.evaluate('key')==route
+   assert not p.locator('#wsContent [role=alert]').count()
+   links=p.evaluate("""()=>[...document.querySelectorAll('#page a[href^="#"]')].filter(a=>a.getClientRects().length&&!a.closest('.studio-crumb')).map(a=>a.hash)""")
+   assert len(set(links))==len(links),(role,route,links)
+   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   if route=='leadership':
+    assert p.locator('.memberAccess').count()==(1 if role=='admin' else 0)
+    assert p.locator('#mcOps').get_by_text('Department Requests',exact=True).count()==1
+   if route=='incidents':
+    assert p.get_by_text('Submit Report',exact=True).count()==1
+    assert not p.locator('#mcOps .memberAccess').count()
+ p.evaluate("go('tech')")
+ assert p.evaluate("key==='resources'")
+ p.evaluate("mcMemberPreview=true;go('leadership')")
+ assert not p.locator('#side a[href="#leadership"]').count()
+ assert not p.locator('.memberAccess').count()
+ p.evaluate("mcMemberPreview=false;fixture('member');go('sunday')")
+ p.set_viewport_size(dict(width=360,height=800))
+ toggle=p.locator('.sectionSwitch button')
+ toggle.focus()
+ p.keyboard.press('Enter')
+ assert p.locator('.sectionNav').is_visible()
+ p.keyboard.press('Tab')
+ p.keyboard.press('Escape')
+ assert not p.locator('.sectionNav').is_visible()
+ assert toggle.evaluate('el=>el===document.activeElement')
+ toggle.click()
+ p.locator('.sectionNav a[href="#schedule"]').click()
+ p.locator('#wsContent a[href="#planner"]').click()
+ p.locator('#studioEntry').fill('Local planning test')
+ p.get_by_text('Save locally',exact=True).click()
+ p.evaluate("go('incidents')")
+ p.locator('a[href="#incident"]').first.click()
+ p.locator('#studioEntry').fill('Local incident test')
+ p.get_by_text('Save locally',exact=True).click()
+ p.evaluate("go('planner')")
+ assert 'Local planning test' in p.locator('#studioEntries').inner_text()
+ p.evaluate("go('incident')")
+ assert 'Local incident test' in p.locator('#studioEntries').inner_text()
+ assert not p.evaluate('records.incidents.length')
  print('errors',errors[:12])
  assert not errors
  p.wait_for_timeout(300);b.close()

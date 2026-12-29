@@ -115,3 +115,31 @@ body:has(dialog.booth[open]){overflow:hidden}
  .reader :is(h2,h3){break-after:avoid}
  .reader img{break-inside:avoid;max-height:80vh;object-fit:contain}
 }
+
+/* Section links use the existing route and type system. */
+#page .sectionNav{
+ display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+ margin:16px 0 24px;padding:6px;
+ border:1px solid #413c3c;border-radius:14px;background:#111;
+}
+#page .sectionNav a{
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+ padding:10px 14px;font-size:15px;line-height:1.25;color:#dedbd8;
+ text-decoration:none;border-radius:9px;overflow-wrap:anywhere;
+}
+#page .sectionNav a:hover{background:#31272a;color:white}
+#page .sectionNav a[aria-current]{color:white;background:#88242c;box-shadow:inset 0 -3px #ffb0b2}
+#mobile a[href="#leadership"]{margin-top:12px;border-top:1px solid #524646}
+#side a span,#mobile a span{white-space:normal;line-height:1.25}
+#page .metrics>div.card{cursor:default;transform:none}
+@media(max-width:600px){
+ #page .sectionNav a{flex:1 1 125px;padding:8px;font-size:14px}
+ #bottom a span{white-space:normal;line-height:1.15;text-align:center}
+}
+#page .sectionSwitch>button{display:none}
+@media(max-width:600px){
+ #page .sectionSwitch>button{display:flex;width:100%;justify-content:space-between;align-items:center;background:#231c1d;color:#fff;border:1px solid #836164;margin:12px 0}
+ #page .sectionSwitch>button::after{content:'+';font-size:1.4rem;color:#ffb4b8}
+ #page .sectionSwitch>button[aria-expanded=true]::after{content:'−'}
+ #page .sectionSwitch>button[aria-expanded=false]+nav{display:none}
+}
