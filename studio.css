@@ -71,3 +71,22 @@ body{background:var(--studio-black);color:var(--studio-white)}
 #page :focus-visible{outline:3px solid #ffb5ba;outline-offset:3px}
 #wsContent .preserveLines{white-space:pre-wrap}
 #wsContent details img{max-width:100%;height:auto}
+
+/* An opaque modal keeps the account header and page navigation inert. */
+#page dialog.booth {
+ inset:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;
+ box-sizing:border-box;overflow:auto;border:0;border-radius:0;
+ padding:clamp(16px,3vw,56px);color:#faf8f6;
+ background:radial-gradient(ellipse at 90% 0,#301719,transparent 55%),#090909;
+}
+.booth::backdrop{background:#090909}
+body:has(dialog.booth[open]){overflow:hidden}
+#page .booth h1{font-size:clamp(28px,4.5vw,72px);margin:0 0 .5em}
+.booth .row{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.booth .wsField{max-width:100%}
+.boothGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:clamp(12px,1.5vw,28px)}
+#page .boothGrid .panel{margin:0;padding:clamp(18px,2vw,40px);border-top:3px solid #aaa}
+#page .boothGrid .attention{border-top-color:#ff898d}
+.boothState{font-size:clamp(22px,2vw,40px);color:#fff}
+#page .booth p{color:#dedad8;font-size:clamp(16px,1.15vw,24px)}
+#page .booth .attention .boothState{color:#ffabad}

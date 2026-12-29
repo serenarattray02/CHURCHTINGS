@@ -1,6 +1,8 @@
 // Data is requested with the current member session. All writes are subject to RLS.
 const Workspace=(()=>{
 const pages={
+ quality:['Media Quality Control Center','sunday'],handover:['Production Handover','sunday'],
+ booth:['Media Booth Display','sunday'],projects:['Creative Media Project Studio','team'],brand:['Media Brand Library','resources'],
  culture:['Ministry Culture','team'],
  schedule:['My Service Schedule','sunday'],
  inventory:['Equipment Inventory','sunday'],debrief:['Service Debriefs','sunday'],
@@ -84,7 +86,8 @@ function browse(p,items,filters,draw){
 const statuses=['Operational','Needs Inspection','Under Maintenance','Out of Service']
 const serviceTypes=['The eXperience Service','Ready@20','Special programs']
 const categories=['FreeShow','Projection and Displays','ATEM and Livestream','Camera Operations','PTZ Controllers','Audio and Sound','Lighting','Networking','Equipment Maintenance']
-const assetTypes=['Service Graphics','Announcement Slides','Lower Thirds','Scripture Graphics','Event Graphics','Social Media Templates','Photography','Video Resources','Branding Guidelines','Presentation Templates','Production Documents']
+const brandTypes=['Logos','Typography References','Templates','Graphics','Branding Guidelines','Presentation Templates','Social Media Templates','Service Graphics','Event Graphics','Announcement Slides','Lower Thirds','Scripture Graphics']
+const assetTypes=['Logos','Typography References','Templates','Graphics','Service Graphics','Announcement Slides','Lower Thirds','Scripture Graphics','Event Graphics','Social Media Templates','Photography','Video Resources','Branding Guidelines','Presentation Templates','Production Documents']
 async function context(){
  const id=mcShared.id
  const manage=admin()?mcDepartments:manager()?(await check(db('leadership_scope').select('department').eq('user_id',id))).map(x=>x.department):[]
@@ -310,12 +313,18 @@ function erase(p,table,bucket,r){
   render(false)
  })
 }
-async function assets(p,{manage,view}){
+async function assets(p,{manage,view},brandOnly=false){
+ const types=brandOnly?brandTypes:assetTypes
+ jump(p,brandOnly?'assets':'brand')
+ if(manage.length)para(p,'Uploads remain private to leadership until approved. Editing usage instructions withdraws approval.')
  if(manage.length){
-  const f=form(details(p,'Upload asset'),'Upload',[deptField(manage),['name','Asset name','text',true],['category','Category',assetTypes],['version','Version'],text('description','Description'),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
+  const f=form(details(p,'Upload asset'),'Upload',[deptField(ordered(manage)),['name','Asset name','text',true],['category','Category',types],['version','Version'],text('description','Usage instructions',true),['file','Image, MP4, PDF or PPTX up to 50 MB','file',true]],b=>withFile('assets','mc-assets',b,b.department.replace('/','_')+'/'))
   f.file.accept=Object.keys(mime).join(',')
  }
- browse(p,newest((await read('assets')).filter(x=>view.includes(x.department))),[deptFilter(view),['Category','category',assetTypes]],(list,r)=>{
+ const files=(await read('assets')).filter(r=>view.includes(r.department)&&(manage.includes(r.department)||r.approved_at)&&(!brandOnly||brandTypes.includes(r.category)))
+ browse(p,newest(files),[deptFilter(ordered(view)),['Category','category',types]],(list,r)=>assetCard(list,r,manage))
+}
+function assetCard(list,r,manage){
   const c=card(list,r.name);para(c,[r.department,r.category,r.version,r.created_at.slice(0,10)].filter(Boolean).join(' · '));if(r.description)para(c,r.description)
   const ext=r.path.split('.').pop(),bar=row(c)
   if(['png','jpg','webp','mp4'].includes(ext))mcAction(bar,'Preview',()=>{if(!c.querySelector('img,video'))return preview(c,'mc-assets',r.path,r.name,ext==='mp4')})
@@ -324,8 +333,12 @@ async function assets(p,{manage,view}){
    if(!c.isConnected)return
    const a=document.createElement('a');a.download=r.name+'.'+ext;a.href=localURL(file);a.click()
   })
-  if(manage.includes(r.department))erase(bar,'assets','mc-assets',r)
- })
+  para(c,r.approved_at?'Approved':'Awaiting approval')
+  if(manage.includes(r.department)){
+   form(details(c,'Edit usage instructions'),'Save instructions',[text('description','Usage instructions',true)],b=>write('assets',b,r.id),r)
+   release(bar,'assets',r)
+   erase(bar,'assets','mc-assets',r)
+  }
 }
 async function spotlight(p){
  const f=form(p,'Publish recognition',[['name','Member name','text',true],deptField(mcDepartments),['achievement','Contribution','text',true],['recognition_date','Recognition date','date',true],text('description','Short description'),['file','Approved photo up to 5 MB','file'],['consent','I have permission to publish this name, contribution and any photo on the public homepage.','checkbox',true]],b=>withFile('spotlights','mc-spotlight',b,''),{recognition_date:today()})
@@ -585,7 +598,149 @@ async function schedulePage(p,{id,view,manage}){
   jump(team,'operationscenter','Manage roster & attendance')
  }
 }
-const handlers={culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
+const ordered=ds=>[...ds].sort((a,b)=>a.localeCompare(b))
+const serviceFields=[['service_date','Service date · New York','date',true],['service_type','Service',serviceTypes,true]]
+const serviceLabel=r=>[r.service_date,r.service_type,r.department].join(' · ')
+const approved=()=>new Date().toISOString()
+function change(p,label,table,r,body){
+ mcAction(p,label,async()=>{await write(table,body,r.id);if(p.isConnected)render(false)})
+}
+function release(bar,table,r){
+ change(bar,r.approved_at?'Withdraw approval':'Approve',table,r,{approved_at:r.approved_at?null:approved()})
+}
+async function quality(p,{manage,view}){
+ const checks={spelling:'Spelling',scripture:'Scripture accuracy',resolution:'Display resolution',readability:'Readability',audio:'Audio playback'}
+ const fields=Object.entries(checks).map(([k,label])=>[k,label,[['Needs review','no'],['Passed','yes']],true])
+ fields.push(text('notes','Corrections and review notes'))
+ para(p,'Review each item for its service. A leader can approve after all five checks pass. Editing the review clears approval.')
+ function editor(parent,r){
+  const spec=r?fields:[deptField(ordered(manage)),...serviceFields,['content','Content and version','text',true],...fields]
+  const values=r?{...r}:{service_date:sunday()}
+  for(const k in checks)values[k]=r?.[k]?'yes':'no'
+  form(parent,'Save review',spec,b=>{
+   for(const k in checks)b[k]=b[k]==='yes'
+   return write('quality',b,r?.id)
+  },values)
+ }
+ if(manage.length)editor(details(p,'New quality review'))
+ const records=(await read('quality')).filter(r=>view.includes(r.department)&&(r.approved_at||manage.includes(r.department)))
+ browse(p,newest(records,'service_date'),[deptFilter(ordered(view)),['Service','service_type',serviceTypes]],(list,r)=>{
+  const c=card(list,r.content)
+  para(c,serviceLabel(r))
+  const missing=Object.keys(checks).filter(k=>!r[k]).map(k=>checks[k])
+  node(c,'strong',missing.length?'Needs review · '+missing.join(', '):r.approved_at?'All checks passed · Leader approved':'All checks passed · Awaiting approval')
+  if(r.notes)para(c,r.notes)
+  if(manage.includes(r.department)){
+   editor(details(c,'Edit review'),r)
+   if(!missing.length)release(row(c),'quality',r)
+  }
+ })
+}
+function operatorOptions(people,d){
+ return [['Choose a member',''],...people.filter(m=>active(m)&&departments(m).includes(d)).map(m=>[person(m),m.id])]
+}
+function bindOperator(inputs,people,key){
+ inputs.department.onchange=()=>inputs[key].replaceChildren(...operatorOptions(people,inputs.department.value).map(pair=>new Option(...pair)))
+ inputs.department.onchange()
+}
+async function projects(p,{manage,view,id}){
+ const creative=['Graphic Design','Photography','Social Media']
+ const leads=creative.filter(d=>manage.includes(d))
+ if(!creative.some(d=>view.includes(d)))return para(p,'Creative department access required.')
+ const [jobs,people,files,notes]=await Promise.all([read('projects'),leads.length?read('profiles'):[],read('assets'),read('revisions')])
+ const spec=d=>[text('brief','Creative brief',true),['assignee','Assigned creative',operatorOptions(people,d),true],['deadline','Deadline · New York','date',true]]
+ if(leads.length){
+  const f=form(details(p,'New project'),'Assign project',[deptField(leads),['title','Project title','text',true],...spec(leads[0])],b=>write('projects',b))
+  bindOperator(f,people,'assignee')
+ }
+ jump(p,'assets','Media Asset Library')
+ const visible=jobs.filter(r=>view.includes(r.department)&&(leads.includes(r.department)||r.assignee===id))
+ empty(p,visible,'No projects assigned.')
+ for(const r of visible.sort((a,b)=>a.deadline.localeCompare(b.deadline))){
+  const lead=leads.includes(r.department),c=card(p,r.title)
+  para(c,[r.department,r.assignee===id?'Assigned to you':person(people.find(m=>m.id===r.assignee)),'Due '+r.deadline,r.approved_at?'Approved':'In progress'].join(' · '))
+  node(c,'p',r.brief,'preserveLines')
+  const choices=files.filter(a=>a.department===r.department&&a.approved_at)
+  if(r.deliverable){
+   const file=choices.find(a=>a.id===r.deliverable)
+   if(file)assetCard(c,file,[])
+   if(lead)change(c,'Reopen project','projects',r,{deliverable:null})
+  }else{
+   if(lead){
+    form(details(c,'Edit assignment'),'Save assignment',spec(r.department),b=>write('projects',b,r.id),r)
+    if(choices.length)form(details(c,'Final deliverable'),'Approve deliverable',[['deliverable','Approved department asset',[['Select file',''],...choices.map(a=>[[a.name,a.version].filter(Boolean).join(' · '),a.id])],true]],b=>write('projects',b,r.id))
+    else para(c,'Upload and approve a file in the asset library to finish this project.')
+   }
+   form(details(c,'Add revision'),'Record revision',[text('body','Version, changes or feedback',true)],b=>write('revisions',{...b,project_id:r.id}))
+  }
+  const history=details(c,'Revision history')
+  const entries=newest(notes.filter(n=>n.project_id===r.id))
+  empty(history,entries)
+  for(const n of entries)para(history,new Date(n.created_at).toLocaleString()+' · '+(n.author===id?'You':'Team')+' · '+n.body)
+ }
+}
+async function handover(p,{manage,view,id}){
+ const [rows,people]=await Promise.all([read('handovers'),manage.length?read('profiles'):[]])
+ if(manage.length){
+  const spec=[deptField(ordered(manage)),...serviceFields,['incoming_date','Incoming date','date',true],['incoming_service','Incoming service',serviceTypes,true],['incoming','Incoming operator',[],true],text('summary','Handover notes',true),text('issue','Unresolved issue, if any')]
+  const f=form(details(p,'New handover'),'Send handover',spec,b=>write('handovers',b),{service_date:sunday(),incoming_date:sunday(),incoming_service:serviceTypes[1]})
+  bindOperator(f,people,'incoming')
+ }
+ const items=newest(rows.filter(r=>view.includes(r.department)&&(manage.includes(r.department)||r.incoming===id)),'incoming_date')
+ for(const [label,open] of [['Unresolved issues',true],['Other handovers',false]]){
+  node(p,'h2',label)
+  const subset=items.filter(r=>!!(r.issue&&!r.resolution)===open)
+  empty(p,subset)
+  for(const r of subset){
+   const c=card(p,serviceLabel(r))
+   para(c,'To '+r.incoming_date+' · '+r.incoming_service+' · '+(r.incoming===id?'You':person(people.find(m=>m.id===r.incoming))))
+   node(c,'p',r.summary,'preserveLines')
+   para(c,r.acknowledged_at?'Acknowledged · '+new Date(r.acknowledged_at).toLocaleString():'Awaiting acknowledgment')
+   if(!r.acknowledged_at&&r.incoming===id)change(c,'Acknowledge handover','handovers',r,{acknowledged_at:approved()})
+   if(r.issue)node(c,'strong',r.issue)
+   if(r.resolution)para(c,'Resolved · '+r.resolution)
+   if(open&&manage.includes(r.department))form(details(c,'Resolve issue'),'Mark resolved',[text('resolution','Resolution',true)],b=>write('handovers',b,r.id))
+  }
+ }
+}
+async function booth(p){
+ const dialog=node(p,'dialog',null,'booth')
+ dialog.setAttribute('aria-label','Media booth display')
+ dialog.oncancel=e=>{e.preventDefault();location.hash='sunday'}
+ dialog.showModal()
+ node(dialog,'h1','Media Central · Booth')
+ const controls=row(dialog)
+ const date=field(controls,'Service date · New York','date',today(),true)
+ const service=field(controls,'Service',serviceTypes)
+ jump(controls,'sunday','Exit display')
+ const status=para(dialog,'')
+ status.role='status'
+ const board=node(dialog,'div',null,'boothGrid')
+ let sequence=0
+ async function refresh(){
+  const token=++sequence
+  if(!date.value){board.replaceChildren();status.textContent='Select a service date.';return}
+  try{
+   const rows=await check(mcClient.rpc('mc_booth',{day_ny:date.value,service:service.value}))
+   if(token!==sequence||!dialog.isConnected)return
+   board.replaceChildren()
+   for(const r of rows){
+    if(!mcDepartments.includes(r.department))continue
+    const c=card(board,r.department)
+    const state=readiness.includes(r.status)?r.status:'No update'
+    node(c,'strong',state,'boothState')
+    c.classList.toggle('attention',!!(+r.issues||+r.pending||state==='Technical Issue'))
+    para(c,'Quality · '+Number(r.approved)+' approved · '+Number(r.pending)+' pending')
+    para(c,'Handover · '+Number(r.issues)+' open issues · '+Number(r.waiting)+' awaiting receipt')
+   }
+   status.textContent=board.childElementCount?'Updated '+new Date().toLocaleTimeString()+' · Refreshes every 30 seconds':'No authorized departments.'
+  }catch{if(token===sequence){board.replaceChildren();status.textContent='Display unavailable. Checking again in 30 seconds.'}}
+ }
+ controls.onchange=()=>{board.replaceChildren();refresh()}
+ interval=setInterval(refresh,30000)
+ await refresh()
+}
+const handlers={quality,handover,booth,projects,brand:(p,ctx)=>assets(p,ctx,true),culture,schedule:schedulePage,directory,inventory,articles,signals,assets,debrief,spotlight,suggestions,analytics}
 async function mount(k){
  const p=document.getElementById('wsContent')
  if(!p||!mcClient)return
@@ -593,6 +748,7 @@ async function mount(k){
  try{
   if(k==='home')return await home(p)
   if(!mcShared||!['mydashboard','sunday'].includes(k)&&!Object.hasOwn(handlers,k))return
+  if(k==='booth')return await booth(p)
   const ctx=await context()
   if(gen!==epoch||!p.isConnected)return
   const view=Object.hasOwn(handlers,k)?handlers[k]:null;const load=view||(k==='sunday'?command:k==='mydashboard'?dashboard:null)

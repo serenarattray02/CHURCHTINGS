@@ -22,5 +22,20 @@ const baseline=file('0000_workspace.sql')
 await db.exec(baseline.split('alter table')[0]+baseline.slice(baseline.indexOf('create function mc_private.workspace_change'),baseline.indexOf('do $$')))
 await db.exec(file('_operations.sql'))
 await db.exec(fs.readFileSync('tests/operations.sql','utf8'))
+await db.exec(`
+create schema storage;
+grant usage on schema storage to authenticated;
+create table storage.objects(bucket_id text,name text);
+alter table storage.objects enable row level security;
+grant select,insert,update,delete on storage.objects to authenticated;
+`+baseline.split('\n').filter(line=>/^create table public.mc_(assets|readiness)\(/.test(line)).join('\n')+
+baseline.slice(baseline.indexOf('create function mc_private.asset_department'),baseline.indexOf('create policy portrait_',baseline.indexOf('create policy assets_write')))+`
+alter table mc_assets enable row level security;
+grant select,insert,update,delete on mc_assets to authenticated;
+create policy department_read on mc_assets for select to authenticated using(mc_private.can_view(department));
+create policy department_manage on mc_assets to authenticated using(mc_private.mc_manages(department));
+`)
+await db.exec(file('_production.sql'))
+await db.exec(fs.readFileSync('tests/production.sql','utf8'))
 console.log('Passed')
 }catch(e){console.error(e.message,e.where);process.exitCode=1}
