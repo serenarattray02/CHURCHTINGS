@@ -142,3 +142,44 @@ body:has(dialog.booth[open]){overflow:hidden}
  #page .sectionSwitch>button[aria-expanded=true]::after{content:'−'}
  #page .sectionSwitch>button[aria-expanded=false]+nav{display:none}
 }
+
+/* Formal editorial typography — the home hero's Anton SC lockup is preserved. */
+:root{--mc-editorial-font:"Times New Roman",Times,serif}
+body{font-family:var(--mc-editorial-font);font-size:16px;line-height:1.6;--muted:#c1bdb9}
+body :is(button,input,select,textarea),.brand,.tag,.eyebrow,.studio-label,.big,strong{
+ font-family:var(--mc-editorial-font);
+}
+body :is(h1,h2,h3,h4,h5,h6):not(.hero h1){
+ font-family:var(--mc-editorial-font);font-weight:700;letter-spacing:0;line-height:1.25;
+}
+body :is(summary,th,strong,b){font-weight:700}
+#page .studio-label+h2{
+ font-family:var(--mc-editorial-font)!important;
+ font-weight:700;letter-spacing:0;text-transform:capitalize;
+ font-size:clamp(26px,3vw,40px);line-height:1.2;
+}
+#page > h1:not(.hero h1){font-size:clamp(32px,3.6vw,54px)}
+#page > h2{font-size:clamp(24px,2.3vw,34px)}
+#page :is(h3,h4),#mcAccount .mc-profile :is(h2,h3),#wsContent summary{font-weight:700}
+#page .hero :is(.tag,.btn){font-family:var(--mc-editorial-font)!important;font-weight:700}
+#page .hero p{font-size:17px;line-height:1.65}
+#page .studio-label,.tag,.eyebrow{letter-spacing:.09em}
+#page .studio-label{font-size:12px}
+#page p,#wsContent p{line-height:1.65}
+#wsContent p{font-size:16px}
+#page .reader p{font-size:clamp(17px,1.25vw,20px);line-height:1.75}
+#page :is(.card,.panel,.md-card,details),#mcAccount .mc-profile{
+ border-radius:8px;box-shadow:none;
+}
+#page .sectionNav,#page .sectionNav a,#page .btn,main button,main input,main select{border-radius:6px}
+#page a.card:hover,#page .md-card:hover{transform:none}
+#page .btn.primary{box-shadow:none}
+main>header{border-bottom-color:#3e3938}
+aside .brand{font-weight:700;font-size:14px;letter-spacing:.025em}
+aside nav a{font-weight:600}
+#page .sectionNav a[aria-current]{font-weight:700}
+@media(min-width:981px){aside nav a{font-size:14px}}
+@media(max-width:760px){
+ #page .hero p{font-size:16px}
+ #page .studio-label+h2{font-size:clamp(25px,6vw,34px)}
+}
