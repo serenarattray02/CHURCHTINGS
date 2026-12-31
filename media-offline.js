@@ -1,6 +1,6 @@
 // Cache the public offline shell atomically; activate updates as soon as it is complete.
-const version='flny-media-v16'
-const files=['/','/qrcode.js','/qrcode.js?v=16','/workspace.js','/workspace.js?v=16','/studio.css','/studio.css?v=16','/manifest.webmanifest','/camera.webp','/icon-192.png','/icon-512.png']
+const version='flny-media-v17'
+const files=['/','/qrcode.js','/qrcode.js?v=16','/workspace.js','/workspace.js?v=16','/studio.css','/studio.css?v=17','/manifest.webmanifest','/camera.webp','/icon-192.png','/icon-512.png']
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(version)
  await cache.addAll(files.map(path=>new Request(path,{cache:'reload',credentials:'omit'})))

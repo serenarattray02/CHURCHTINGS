@@ -184,48 +184,48 @@ aside nav a{font-weight:600}
  #page .studio-label+h2{font-size:clamp(25px,6vw,34px)}
 }
 
-/* Media Central — light editorial production design.
+/* Media Central — black editorial production design.
    Keep the existing Times typography and Anton SC signature; no permission or route changes. */
 @media screen {
 :root{
- --ed-ground:#edefea;--ed-paper:#f7f8f5;--ed-ink:#161616;--ed-muted:#50534f;
- --ed-line:#cfd3cb;--ed-red:#b72d2c;--ed-dark:#151515;--ed-dark2:#242522;
- --ed-white:#f2f3ef;--ed-darkmuted:#c3c6bf;
+ --ed-ground:#000000;--ed-paper:#151515;--ed-ink:#f5f5f5;--ed-muted:#b9b9b9;
+ --ed-line:#363636;--ed-red:#ff898d;--ed-dark:#151515;--ed-dark2:#1b1b1b;
+ --ed-white:#f5f5f5;--ed-darkmuted:#c2c2c2;
  --studio-black:var(--ed-ground);--studio-white:var(--ed-ink);--studio-panel:var(--ed-paper);
  --studio-red:var(--ed-red);--mc-accent:var(--ed-red);--mc-surface:var(--ed-paper);--mc-edge:var(--ed-line);
 }
 html{background:var(--ed-ground)}
-body{background:var(--ed-ground);color:var(--ed-ink);--muted:var(--ed-muted);--line:1px solid var(--ed-line);color-scheme:light}
+body{background:var(--ed-ground);color:var(--ed-ink);--muted:var(--ed-muted);--line:1px solid var(--ed-line);color-scheme:dark}
 body :is(h1,h2,h3,h4,h5,h6,strong,.big){color:inherit}
 body :is(p,small,.info){color:var(--ed-muted)}
 a,button{color:var(--ed-ink)}
 aside,#bottom,#mobile{background:var(--ed-ground);border-color:var(--ed-line);color:var(--ed-ink)}
 aside .brand,aside .brand small,aside #side:before,aside #offline,#collapse{color:var(--ed-ink)}
 aside nav a,#bottom a,#mobile a{color:var(--ed-muted);font-weight:600;border-radius:5px}
-aside nav a:hover,#bottom a:hover,#mobile a:hover{background:#e0e3dd;color:var(--ed-ink)}
-aside nav a.active,#bottom a.active,#mobile a.active{background:#dce0d8;color:var(--ed-ink);box-shadow:inset 3px 0 var(--ed-red)}
+aside nav a:hover,#bottom a:hover,#mobile a:hover{background:#202020;color:var(--ed-ink)}
+aside nav a.active,#bottom a.active,#mobile a.active{background:#262626;color:var(--ed-ink);box-shadow:inset 3px 0 var(--ed-red)}
 nav .active .icon{color:var(--ed-red)}
 aside nav{justify-content:flex-end}
 main{max-width:1440px;padding-inline:clamp(20px,4vw,56px)}
 main:has(#page>.hero){max-width:1440px;width:100%;padding-inline:clamp(20px,4vw,56px)}
 main>header,main:has(#page>.hero)>header{padding:14px 0!important;border-bottom:1px solid var(--ed-line);gap:10px!important}
-header input#find{background-color:var(--ed-paper);color:var(--ed-ink);border-color:var(--ed-line)}
-input::placeholder,textarea::placeholder{color:#73776e}
+header input#find{background-color:var(--ed-ground);color:var(--ed-ink);border-color:var(--ed-line)}
+input::placeholder,textarea::placeholder{color:#a3a3a3}
 main>header :is(#mcProfileTab,#mcTrackerTab,#mcViewMember,#mcDashboardTab,#mcOpsLink,#library,#more){
  background:var(--ed-paper);color:var(--ed-ink);border-color:var(--ed-line);box-shadow:none;border-radius:5px;
 }
 main>header :is(#mcProfileTab,#mcTrackerTab,#mcViewMember,#mcDashboardTab,#mcOpsLink,#library,#more):hover,
-main>header :is(#mcProfileTab,#mcDashboardTab)[aria-current="page"]{background:#dfe3dc;border-color:#a4aaa0;color:var(--ed-ink)}
+main>header :is(#mcProfileTab,#mcDashboardTab)[aria-current="page"]{background:#252525;border-color:#626262;color:var(--ed-ink)}
 body :is(button,.btn,input,select,textarea):not(.booth *){
- color:var(--ed-ink);background-color:var(--ed-paper);border-color:#bfc4ba;border-radius:5px;
+ color:var(--ed-ink);background-color:var(--ed-ground);border-color:#626262;border-radius:5px;
 }
 body :is(button,.btn):not(.booth *){font-weight:600;box-shadow:none}
-body :is(button,.btn):not(.booth *):hover{background:#e1e4de;color:var(--ed-ink);border-color:#92988d}
-body :is(input,select,textarea):not(.booth *){background-color:#fff;color-scheme:light}
+body :is(button,.btn):not(.booth *):hover{background:#252525;color:var(--ed-ink);border-color:#747474}
+body :is(input,select,textarea):not(.booth *){background-color:#111;color-scheme:dark}
 body :is(.primary,.chosen):not(.booth *),#page :is(.btn.primary,[aria-pressed=true]):not(.booth *){
- background:var(--ed-ink);border-color:var(--ed-ink);color:var(--ed-paper)
+ background:var(--ed-ink);border-color:var(--ed-ink);color:var(--ed-ground)
 }
-body :is(.primary,.chosen):not(.booth *):hover,#page .btn.primary:hover{background:var(--ed-red);border-color:var(--ed-red);color:white}
+body :is(.primary,.chosen):not(.booth *):hover,#page .btn.primary:hover{background:#a92630;border-color:#e76b71;color:white}
 body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline-offset:3px}
 #page{padding-block:18px 36px}
 #page .studio-crumb{color:var(--ed-muted);margin-bottom:10px}
@@ -238,7 +238,7 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page :is(.card,.panel,.md-card,details,.info):not(.booth *){
  background:var(--ed-paper);color:var(--ed-ink);border:1px solid var(--ed-line);box-shadow:none;border-radius:5px;
 }
-#page :is(a.card,.md-card):not(.booth *):hover{background:#e2e6df;border-color:#92988d;transform:none}
+#page :is(a.card,.md-card):not(.booth *):hover{background:#212121;border-color:#747474;transform:none}
 #page .card:not(.booth *){--tone:var(--ed-red)!important}
 #page .card svg,#page .card .tag svg{color:var(--ed-red)}
 #page .card .tag,#page .metrics .tag{color:var(--ed-red)}
@@ -246,11 +246,11 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page .card .tag,#team .symbol{background:transparent}
 #page details[open]>summary,#page summary::marker{color:var(--ed-red)}
 #page .link,#team .card .link{color:var(--ed-ink);border-color:var(--ed-line)}
-#page .link:hover,#team .card .link:hover{color:var(--ed-red);background:#e5e8e2}
+#page .link:hover,#team .card .link:hover{color:var(--ed-red);background:#242424}
 #page .sectionNav{background:var(--ed-paper);border-color:var(--ed-line)}
 #page .sectionNav a{color:var(--ed-muted)}
-#page .sectionNav a:hover{color:var(--ed-ink);background:#e3e6e0}
-#page .sectionNav a[aria-current]{background:var(--ed-ink);color:var(--ed-paper);box-shadow:none}
+#page .sectionNav a:hover{color:var(--ed-ink);background:#252525}
+#page .sectionNav a[aria-current]{background:var(--ed-ink);color:var(--ed-ground);box-shadow:none}
 #page .sectionSwitch>button{background:var(--ed-paper);color:var(--ed-ink);border-color:var(--ed-line)}
 #page .sectionSwitch>button::after{color:var(--ed-red)}
 /* Split hero with the existing camera still, editorial headline and restrained viewfinder frame. */
@@ -269,9 +269,9 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page>.hero .row{display:flex!important;gap:10px;flex-wrap:wrap;width:auto;max-width:100%}
 #page>.hero .btn{font-size:15px!important;letter-spacing:0!important;text-transform:none;padding:12px 16px!important;min-height:44px;border-radius:5px!important;white-space:normal}
 #page>.hero .btn:not(.primary){background:transparent;color:var(--ed-ink);border:1px solid var(--ed-ink)}
-#page>.hero .btn:not(.primary):hover{background:var(--ed-ink);color:var(--ed-white)}
-#page>.hero .primary{background:var(--ed-ink);color:var(--ed-white)}
-#page>.hero .primary:hover{background:var(--ed-red);color:white}
+#page>.hero .btn:not(.primary):hover{background:var(--ed-ink);color:var(--ed-ground)}
+#page>.hero .primary{background:var(--ed-ink);color:var(--ed-ground)}
+#page>.hero .primary:hover{background:#a92630;color:white}
 .mcViewfinder{position:relative;margin:0;background:var(--ed-dark);aspect-ratio:4/3;border-radius:4px;overflow:hidden;min-width:0}
 .mcViewfinder img{display:block;width:100%;height:100%;object-fit:cover;object-position:73% center}
 .mcCameraFrame{position:absolute;inset:18px;pointer-events:none}
@@ -292,8 +292,8 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page .metrics .card .icon{color:var(--ed-red)}
 /* A dark contact-sheet inspired workspace, with only real links and resources. */
 #page .wsQuick{background:var(--ed-dark);padding:14px;gap:10px;border-radius:4px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:44px}
-#page .wsQuick .card{background:var(--ed-dark2);border-color:#41433e;color:var(--ed-white);border-radius:3px;padding:22px;min-height:150px;display:flex;flex-direction:column;align-items:flex-start}
-#page .wsQuick .card:hover{background:#30332e;border-color:#a3a69f}
+#page .wsQuick .card{background:var(--ed-dark2);border-color:#454545;color:var(--ed-white);border-radius:3px;padding:22px;min-height:150px;display:flex;flex-direction:column;align-items:flex-start}
+#page .wsQuick .card:hover{background:#292929;border-color:#858585}
 #page .wsQuick .card strong{margin-top:14px;font-size:clamp(21px,2.1vw,30px);line-height:1.15;color:var(--ed-white)}
 #page .wsQuick .card small{color:var(--ed-darkmuted);font-size:15px}
 #page .wsQuick .card svg{color:#f39183}
@@ -310,9 +310,9 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page #team .sectionhead h2:after{background:var(--ed-line)}
 #page #team .grid3>.card{grid-template-columns:42px minmax(150px,.85fr) minmax(0,2.05fr)}
 #page #team .card:hover{background:transparent;border-color:var(--ed-line)}
-/* Workspace and account controls retain their functionality and gain light counterparts. */
+/* Workspace and account controls retain their functionality and use matching dark surfaces. */
 #wsContent :is(input,select,textarea):not(.booth *),#mcTracker :is(input,select),#mcAccount .mc-profile input:not([type=file]),#mcAccount #mcPrimary,#mcAccount #mcDeptPicker select,#mcOnboarding input:not([type=radio]),#studioEntry{
- background:white!important;color:var(--ed-ink)!important;border-color:#bfc4ba!important;color-scheme:light;
+ background:#111!important;color:var(--ed-ink)!important;border-color:#626262!important;color-scheme:dark;
 }
 #wsContent .wsField,#wsContent p,#wsContent small,#wsContent .wsStats small,#page .reader p{color:var(--ed-muted)}
 #wsContent .wsLine,.wsStats>div{background:var(--ed-paper);border-color:var(--ed-line);color:var(--ed-ink)}
@@ -320,8 +320,8 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #page .signalInfo p{color:var(--ed-muted)}
 #page .guidePhase,#page .reader h3{border-color:var(--ed-line)}
 #page .stationRow b{color:var(--ed-red)}
-#page .stage.current,#page .current{background:#f4ded8;border-color:var(--ed-red)}
-#page .good{color:#256541}#page .bad{color:#9a3221}
+#page .stage.current,#page .current{background:#382023;border-color:var(--ed-red)}
+#page .good{color:#86e5b0}#page .bad{color:#ffae9e}
 #page .route button+button:before{color:var(--ed-red)}
 #mcWelcome,#mcOnboarding,#mcAccount .mc-profile,#mcAccount .mc-profile .mc-head,#mcPersonalDash .md-intro,#mcPersonalDash .md-departments,#mcPersonalDash .md-chips>div,#mcOps .mc-op-row,#mcAccount .mc-dept-row{
  background:var(--ed-paper);color:var(--ed-ink);border-color:var(--ed-line);box-shadow:none;border-radius:5px;
@@ -329,16 +329,16 @@ body :focus-visible,#page :focus-visible{outline:3px solid var(--ed-red);outline
 #mcWelcome,#mcPersonalDash .md-intro{border-left:3px solid var(--ed-red)}
 #mcPersonalDash .md-intro{background-image:none}
 #mcPersonalDash .md-role{border-color:var(--ed-line)}
-#mcPersonalDash .md-card-top>span{background:#f1ddd5;color:var(--ed-red);border-radius:5px}
+#mcPersonalDash .md-card-top>span{background:#382023;color:var(--ed-red);border-radius:5px}
 #mcPersonalDash .md-link,#mcAccount .mc-muted,#mcAccount .mc-profile #mcRole,#mcAccount .mc-profile #mcEmail,#mcPersonalDash small,#mcPersonalDash p{color:var(--ed-muted)}
 #mcAccount .mc-profile .mc-section,#mcTracker td,#mcTracker th,#mcOps .mc-op-row{border-color:var(--ed-line)}
-#mcAccount #mcInitial{background:#dce0d8!important;color:var(--ed-ink)}
+#mcAccount #mcInitial{background:#262626!important;color:var(--ed-ink)}
 #mcAccount .mc-profile .mc-avatar-edit{background:var(--ed-paper);color:var(--ed-ink);border-color:var(--ed-line)}
 #mcOnboarding .mc-choice{background:var(--ed-paper);border-color:var(--ed-line)}
-#mcOnboarding .mc-choice:has(input:checked){background:#f3ded8;border-color:var(--ed-red)}
+#mcOnboarding .mc-choice:has(input:checked){background:#382023;border-color:var(--ed-red)}
 dialog:not(.booth){background:var(--ed-paper);border-color:var(--ed-line);color:var(--ed-ink)}
-#mcPreviewNotice{background:#f3ded8;border-color:#d8aca2;color:var(--ed-ink)}
-#page .departmentFilms .card{background-color:var(--ed-dark)!important;background-image:linear-gradient(180deg,#09090922,#090909e8),url('/camera.webp')!important;color:var(--ed-white);border-color:#3b3b38}
+#mcPreviewNotice{background:#382023;border-color:#82575a;color:var(--ed-ink)}
+#page .departmentFilms .card{background-color:var(--ed-dark)!important;background-image:linear-gradient(180deg,#09090922,#090909e8),url('/camera.webp')!important;color:var(--ed-white);border-color:#444444}
 #page .departmentFilms .card small,#page .departmentFilms .card p{color:var(--ed-darkmuted)}
 #page .departmentFilms .card .tag{color:#ffb1a6}
 #page .booth{color:var(--ed-white);color-scheme:dark}
@@ -346,6 +346,11 @@ dialog:not(.booth){background:var(--ed-paper);border-color:var(--ed-line);color:
 #page .booth :is(p,small,label){color:#dedad8}
 #page .booth :is(input,select,textarea,button){color-scheme:dark;background:#222;color:var(--ed-white);border-color:#555}
 #page .booth .card svg{color:#f39183}
+/* Keep muted text, links and focus states readable across dark surfaces. */
+#page .signalPath text{fill:var(--ed-white)}
+#page .studio-footer,.editorial{border-color:var(--ed-line)}
+input::placeholder,textarea::placeholder{opacity:1}
+#page .sectionNav a[aria-current]:hover{color:var(--ed-ground)}
 @media(max-width:980px){
  main,main:has(#page>.hero){padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right));padding-bottom:calc(95px + env(safe-area-inset-bottom))}
  #page .wsQuick{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -384,7 +389,7 @@ dialog:not(.booth){background:var(--ed-paper);border-color:var(--ed-line);color:
  #mcAccount #mcLogin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 12px;max-width:560px;width:100%;padding:clamp(20px,4vw,36px);background:var(--ed-paper);border:1px solid var(--ed-line);border-radius:6px;margin:20px 0 24px}
  #mcAccount #mcLogin>p{grid-column:1/-1;margin:0}
  #mcAccount #mcLogin label{display:grid;gap:8px;font-size:15px;font-weight:700;color:var(--ed-ink)}
- #mcAccount #mcLogin input{width:100%;min-height:46px;display:block;background:white}
+ #mcAccount #mcLogin input{width:100%;min-height:46px;display:block;background:#111}
  #mcAccount #mcLogin button{justify-content:center;text-align:center;min-width:0;white-space:normal}
  @media(min-width:981px){
   #page #team .grid>.card:not(:has(.link:not([hidden]))){grid-template-columns:42px minmax(150px,.85fr) minmax(0,2.05fr)}
